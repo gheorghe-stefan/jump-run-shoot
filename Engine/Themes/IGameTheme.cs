@@ -13,6 +13,7 @@ public interface IGameTheme
     bool FullHealthFlightMetamorphosis => false;
     bool HeavyGuardMeleeOnly => false;
     bool LowProfileGroundPlayer => false;
+    bool HasBossEncounters => Assets.BossSprites is { Length: >= 2 };
     void DrawBackground(FrameBuffer fb, Camera2D camera);
     void DrawTile(FrameBuffer fb, TileType type, int screenX, int screenY, int col, int row);
     void DrawPlayer(FrameBuffer fb, PlayerEntity player, int screenX, int screenY);
@@ -42,6 +43,7 @@ public abstract class SpriteThemeBase : IGameTheme
     public virtual bool FullHealthFlightMetamorphosis => Assets.FullHealthFlightMetamorphosis;
     public virtual bool HeavyGuardMeleeOnly => Assets.HeavyGuardMeleeOnly;
     public virtual bool LowProfileGroundPlayer => Assets.LowProfileGroundPlayer;
+    public virtual bool HasBossEncounters => Assets.BossSprites is { Length: >= 2 };
 
     public void DrawBackground(FrameBuffer fb, Camera2D camera) =>
         GameRenderer.DrawBackground(fb, Assets, camera);

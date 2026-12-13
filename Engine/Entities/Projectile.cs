@@ -7,6 +7,8 @@ public struct Projectile
     public bool IsActive;
     public bool FromPlayer;
     public bool Piercing;
+    public bool IsBossShot;
+    public bool HitBoss;
     public ulong HitMonstersMask;
     public Vector2f Position;
     public Vector2f Velocity;
@@ -17,15 +19,19 @@ public struct Projectile
     public const float Width = 8.0f;
     public const float Height = 4.0f;
 
-    public AABB BoundingBox => new(Position.X, Position.Y, Width, Height);
+    public AABB BoundingBox => IsBossShot
+        ? new(Position.X - 1.0f, Position.Y - 1.0f, 8.0f, 8.0f)
+        : new(Position.X, Position.Y, Width, Height);
 
-    public void Spawn(Vector2f pos, Vector2f vel, int damage, bool fromPlayer, bool piercing = false)
+    public void Spawn(Vector2f pos, Vector2f vel, int damage, bool fromPlayer, bool piercing = false, bool isBossShot = false)
     {
         Position = pos;
         Velocity = vel;
         Damage = damage;
         FromPlayer = fromPlayer;
         Piercing = piercing;
+        IsBossShot = isBossShot;
+        HitBoss = false;
         HitMonstersMask = 0;
         Lifetime = 0.0f;
         IsActive = true;

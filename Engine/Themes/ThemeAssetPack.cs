@@ -62,4 +62,8 @@ public sealed class ThemeAssetPack
     public required EgaSprite InvulnerabilityBadge { get; init; }  // 14x14
     public EgaSprite? PiercingPlasmaBadge { get; init; }           // 14x14 (Universal multi-monster piercing powerup)
     public EgaSprite? ItemMagnetBadge { get; init; }               // 14x14 (Zero-gravity mode replacement for HighJump)
+
+    // 7. Stage Boss Sprites (optional; first 4 themes: Duke Robot, Forest Dragon, Underwater Whale, Space Dreadnought)
+    public EgaSprite[]? BossSprites { get; init; }                 // 2 animated frames (~72x72 or 84x56), facing left
+    public string BossDisplayName { get; init; } = string.Empty;
 }

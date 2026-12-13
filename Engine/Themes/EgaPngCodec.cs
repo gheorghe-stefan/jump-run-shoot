@@ -218,7 +218,18 @@ public static class EgaPngCodec
                 "polar" => DefaultTheme.BakeBadge("P", EgaColorIndex.BrightCyan, EgaColorIndex.BrightWhite),
                 _ => DefaultTheme.BakeBadge("P", EgaColorIndex.BrightCyan, EgaColorIndex.BrightWhite)
             }),
-            ItemMagnetBadge = LoadNullableOptional("badge_magnet.png", () => null)
+            ItemMagnetBadge = LoadNullableOptional("badge_magnet.png", () => null),
+
+            // 7. Stage Boss Sprites (optional: duke Robot, forest Dragon, underwater Whale, space Dreadnought)
+            BossSprites = LoadOptionalFrameSequence("boss", 2, offsetX: 0, offsetY: 0),
+            BossDisplayName = themeId switch
+            {
+                "duke" => "MECHA-TITAN",
+                "forest" => "EMERALD DRAGON",
+                "underwater" => "ABYSS LEVIATHAN",
+                "space" => "DREADNOUGHT",
+                _ => string.Empty
+            }
         };
     }
 

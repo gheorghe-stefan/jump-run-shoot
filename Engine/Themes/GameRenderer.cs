@@ -241,6 +241,24 @@ public static class GameRenderer
     {
         if (screenX < -16 || screenX > 320 || screenY < -16 || screenY > 200) return;
 
+        if (projectile.IsBossShot)
+        {
+            // Distinct glowing unblockable boss energy orb (high visibility across all 4 boss themes)
+            bool pulse = ((int)(projectile.Lifetime * 16.0f) % 2 == 0);
+            bool isCoolPalette = assets.ZeroGravity;
+            EgaColorIndex outerCol = isCoolPalette
+                ? (pulse ? EgaColorIndex.BrightCyan : EgaColorIndex.BrightMagenta)
+                : (pulse ? EgaColorIndex.BrightRed : EgaColorIndex.Yellow);
+            EgaColorIndex coreCol = pulse ? EgaColorIndex.BrightWhite : EgaColorIndex.Yellow;
+
+            int cx = screenX + 3;
+            int cy = screenY + 3;
+            fb.FillCircle(cx, cy, 4, EgaColorIndex.Black);
+            fb.FillCircle(cx, cy, 3, outerCol);
+            fb.FillRect(cx - 1, cy - 1, 3, 3, coreCol);
+            return;
+        }
+
         bool isCeilingShot = !projectile.FromPlayer
             && assets.CeilingProjectile != null
             && MathF.Abs(projectile.Velocity.X) < 0.01f
@@ -296,6 +314,93 @@ public static class GameRenderer
             ? (int)MathF.Round(MathF.Sin(monster.AnimTimer * 6.0f) * 1.5f)
             : 0;
         fb.DrawSprite(frames[frameIdx], screenX, screenY + hoverBobY, flipX, hitFlash);
+    }
+
+    public static void DrawBoss(FrameBuffer fb, ThemeAssetPack assets, BossEntity boss, Camera2D camera)
+    {
+        if (!boss.IsActive || assets.BossSprites is not { Length: >= 2 }) return;
+
+        // 1. Pulsing vertical right-edge energy barrier blocking rightward bypass until the boss is defeated
+        int barrierX = camera.WorldToScreenX(boss.RightBarrierX);
+        if (barrierX >= -4 && barrierX < FrameBuffer.Width + 4)
+        {
+            int topY = 16;
+            int botY = Math.Min(FrameBuffer.Height - 1, camera.WorldToScreenY(boss.FloorY));
+            bool pulse = ((int)(boss.AnimTimer * 10.0f) % 2 == 0);
+            EgaColorIndex edgeCol = assets.ZeroGravity
+                ? (pulse ? EgaColorIndex.BrightCyan : EgaColorIndex.BrightMagenta)
+                : (pulse ? EgaColorIndex.BrightRed : EgaColorIndex.Yellow);
+            EgaColorIndex coreCol = pulse ? EgaColorIndex.BrightWhite : EgaColorIndex.Yellow;
+
+            fb.FillRect(barrierX - 1, topY, 4, Math.Max(0, botY - topY), EgaColorIndex.Black);
+            fb.DrawVLine(barrierX, topY, Math.Max(0, botY - topY), edgeCol);
+            fb.DrawVLine(barrierX + 1, topY, Math.Max(0, botY - topY), coreCol);
+            for (int y = topY + ((int)(boss.AnimTimer * 40.0f) % 12); y < botY; y += 12)
+            {
+                fb.DrawSparkle(barrierX, y, EgaColorIndex.BrightWhite);
+            }
+        }
+
+        // 2. Boss sprite (natively faces left toward the player; flashes on hit or attack telegraph)
+        int sx = camera.WorldToScreenX(boss.Position.X);
+        int sy = camera.WorldToScreenY(boss.Position.Y);
+        if (sx < -boss.Width - 16 || sx > FrameBuffer.Width + 16 || sy < -boss.Height - 16 || sy > FrameBuffer.Height + 16)
+        {
+            return;
+        }
+
+        int frameIdx = boss.TelegraphTimer > 0f
+            ? 1
+            : (Math.Abs((int)(boss.AnimTimer * 4.5f)) % assets.BossSprites.Length);
+        bool hitFlash = boss.HitFlashTimer > 0f || (boss.TelegraphTimer > 0f && ((int)(boss.TelegraphTimer * 24.0f) % 2 == 0));
+        fb.DrawSprite(assets.BossSprites[frameIdx], sx, sy, flipX: false, hitFlash: hitFlash);
+    }
+
+    /// <summary>
+    /// Renders the temporary Stage Boss HP bar along the bottom edge of the screen
+    /// ONLY while fighting an active boss on screen.
+    /// </summary>
+    public static void DrawBossHealthBar(FrameBuffer fb, ThemeAssetPack assets, BossEntity boss)
+    {
+        if (!boss.IsActive || !boss.IsEngagedOnScreen || boss.MaxHealth <= 0) return;
+
+        const int barBoxX = 16;
+        const int barBoxY = 183;
+        const int barBoxW = 288;
+        const int barBoxH = 15;
+
+        fb.DrawBeveledBox(barBoxX, barBoxY, barBoxW, barBoxH,
+            EgaColorIndex.Black, EgaColorIndex.BrightRed, EgaColorIndex.Red);
+
+        string label = string.IsNullOrEmpty(assets.BossDisplayName)
+            ? $"S{boss.Stage} BOSS"
+            : $"S{boss.Stage} {assets.BossDisplayName}";
+        if (label.Length > 14) label = label.Substring(0, 14);
+        fb.DrawText(barBoxX + 4, barBoxY + 4, label, EgaColorIndex.Yellow);
+
+        int meterX = barBoxX + 4 + label.Length * 8 + 4;
+        int hpTextW = 40; // e.g. "50/50"
+        int meterW = Math.Max(40, (barBoxX + barBoxW - 6 - hpTextW) - meterX);
+        int meterY = barBoxY + 4;
+        int meterH = 7;
+
+        fb.FillRect(meterX, meterY, meterW, meterH, EgaColorIndex.DarkGray);
+        fb.DrawRect(meterX, meterY, meterW, meterH, EgaColorIndex.Black);
+
+        float ratio = Math.Clamp((float)boss.Health / boss.MaxHealth, 0.0f, 1.0f);
+        int fillW = (int)MathF.Ceiling(ratio * (meterW - 2));
+        if (boss.Health > 0 && fillW < 1) fillW = 1;
+        if (fillW > 0)
+        {
+            EgaColorIndex fillCol = ratio > 0.5f
+                ? EgaColorIndex.BrightRed
+                : (ratio > 0.25f ? EgaColorIndex.Yellow : EgaColorIndex.BrightMagenta);
+            fb.FillRect(meterX + 1, meterY + 1, fillW, meterH - 2, fillCol);
+            fb.DrawHLine(meterX + 1, meterY + 1, fillW, EgaColorIndex.BrightWhite);
+        }
+
+        string hpText = $"{boss.Health:D2}/{boss.MaxHealth:D2}";
+        fb.DrawText(barBoxX + barBoxW - hpText.Length * 8 - 4, barBoxY + 4, hpText, EgaColorIndex.BrightWhite);
     }
 
     private static void DrawCrateBreakEffect(

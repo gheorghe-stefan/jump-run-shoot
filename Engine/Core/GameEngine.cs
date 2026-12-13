@@ -69,6 +69,7 @@ public sealed class GameEngine
         if (CurrentTheme.ZeroGravity)
         {
             Player.IsFlying = true;
+            Player.IsCompactFlight = true;
             Player.IsCrouching = false;
             Player.CrouchTimer = 0.0f;
             Player.HasHighJumpBoots = false;
@@ -84,6 +85,7 @@ public sealed class GameEngine
         {
             IsFlightCheatActive = false;
             Player.IsFlying = false;
+            Player.IsCompactFlight = false;
             Player.Velocity.Y = 0;
             Player.HasItemMagnet = false;
             for (int i = 0; i < Pickups.Length; i++)
@@ -95,6 +97,7 @@ public sealed class GameEngine
             }
         }
         SyncThemeMetamorphosis(triggerTransitionAnimation: false);
+        SyncBossToCurrentTheme();
         ShowNotification($"THEME: {CurrentTheme.Name.ToUpperInvariant()}", 2.0f, EgaColorIndex.BrightCyan);
     }
 
@@ -161,7 +164,24 @@ public sealed class GameEngine
     public readonly MonsterEntity[] Monsters = new MonsterEntity[64];
     public readonly PickupItem[] Pickups = new PickupItem[64];
     public readonly DeathEffect[] DeathEffects = new DeathEffect[32];
+    public BossEntity ActiveBoss { get; } = new();
+    public int CurrentStage { get; private set; } = 1;
     private readonly HashSet<int> _populatedChunks = new();
+
+    public float GetBossTriggerX(int stage) =>
+        WorldGenerator.GetBossArenaStartChunk(stage) * TileChunk.ChunkWidth * PhysicsConstants.TileSize + 88.0f;
+
+    private void SyncBossToCurrentTheme()
+    {
+        if (!ActiveBoss.IsActive) return;
+        if (!CurrentTheme.HasBossEncounters)
+        {
+            ActiveBoss.Reset();
+            return;
+        }
+        var spr = CurrentTheme.Assets.BossSprites![0];
+        ActiveBoss.AdaptToTheme(spr.Width, spr.Height, CurrentTheme.ZeroGravity);
+    }
 
     public const string DefaultSeed = "FOO";
     public string CurrentSeed { get; private set; } = DefaultSeed;
@@ -268,7 +288,10 @@ public sealed class GameEngine
         if (CurrentTheme.ZeroGravity)
         {
             Player.IsFlying = true;
+            Player.IsCompactFlight = true;
         }
+        CurrentStage = 1;
+        ActiveBoss.Reset();
         MaxDistanceX = Player.Position.X;
         MaxTileColumnReached = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
 
@@ -294,6 +317,9 @@ public sealed class GameEngine
         Vector2f spawnPos = FindRandomSpawnPosition(CurrentSeed);
         Player.Reset(spawnPos);
         Player.IsFlying = CurrentTheme.ZeroGravity || (CheatsEnabled && IsFlightCheatActive);
+        Player.IsCompactFlight = CurrentTheme.ZeroGravity;
+        CurrentStage = 1;
+        ActiveBoss.Reset();
         SyncThemeMetamorphosis(triggerTransitionAnimation: false);
         if (!Player.IsFlying)
         {
@@ -367,6 +393,12 @@ public sealed class GameEngine
     public void PopulateChunkEntities(int chunkIndex)
     {
         if (!_populatedChunks.Add(chunkIndex)) return;
+
+        // Keep Boss Arena chunks completely clear of regular monsters and clutter for clean 1-on-1 stage boss fights
+        if (CurrentTheme.HasBossEncounters && WorldGenerator.IsBossArenaChunk(chunkIndex))
+        {
+            return;
+        }
 
         var chunk = Grid.GetOrCreateChunk(chunkIndex);
         var rng = new DeterministicRandom(Generator.Seed + "_ENTITIES_" + chunkIndex);
@@ -825,13 +857,13 @@ public sealed class GameEngine
         }
     }
 
-    public void SpawnProjectile(Vector2f pos, Vector2f vel, int damage, bool fromPlayer, bool piercing = false)
+    public void SpawnProjectile(Vector2f pos, Vector2f vel, int damage, bool fromPlayer, bool piercing = false, bool isBossShot = false)
     {
         for (int i = 0; i < Projectiles.Length; i++)
         {
             if (!Projectiles[i].IsActive)
             {
-                Projectiles[i].Spawn(pos, vel, damage, fromPlayer, piercing);
+                Projectiles[i].Spawn(pos, vel, damage, fromPlayer, piercing, isBossShot);
                 return;
             }
         }
@@ -1109,6 +1141,12 @@ public sealed class GameEngine
                         count++;
                     }
                 }
+                if (ActiveBoss.IsActive)
+                {
+                    ActiveBoss.IsActive = false;
+                    OnBossDefeated();
+                    count++;
+                }
                 ShowNotification($"CHEAT: SCREEN NUKE! ({count} FOES)", 2.0f, EgaColorIndex.BrightMagenta);
             }
         }
@@ -1204,6 +1242,21 @@ public sealed class GameEngine
             return;
         }
 
+        // 1b. Stage Boss Trigger & Right-Only Arena Barrier (player can always retreat left to gather lives/powerups!)
+        CheckAndTriggerStageBoss();
+        if (ActiveBoss.IsActive)
+        {
+            float activeRightOffset = Player.UsesWideCaterpillarBox
+                ? (PlayerEntity.LowProfileBoxOffsetX + PlayerEntity.LowProfileBoxWidth)
+                : (PlayerEntity.BoxOffset.X + PlayerEntity.BoxWidth);
+            float maxPlayerX = ActiveBoss.RightBarrierX - activeRightOffset - 2.0f;
+            if (Player.Position.X > maxPlayerX)
+            {
+                Player.Position.X = maxPlayerX;
+                if (Player.Velocity.X > 0f) Player.Velocity.X = 0f;
+            }
+        }
+
         // Player shooting trigger
         if (Player.TryConsumeShoot(out var bulletPos, out var bulletVel))
         {
@@ -1213,6 +1266,11 @@ public sealed class GameEngine
 
         // 2. Camera Tracking & Entity Streaming Neighborhood
         Camera.Follow(Player.Position, dt);
+        if (ActiveBoss.IsActive)
+        {
+            // Disable rightward scrolling while boss is alive, leaving leftward scrolling open for retreating
+            Camera.ClampMaxX(ActiveBoss.MaxCameraX);
+        }
         int currentChunk = (int)MathF.Floor(Player.Position.X / (TileChunk.ChunkWidth * PhysicsConstants.TileSize));
         StreamChunkNeighborhood(currentChunk);
 
@@ -1310,6 +1368,21 @@ public sealed class GameEngine
                         }
                     }
                 }
+
+                // Player projectile vs Active Stage Boss
+                if (Projectiles[i].IsActive && ActiveBoss.IsActive && !Projectiles[i].HitBoss && pBox.Overlaps(ActiveBoss.BoundingBox))
+                {
+                    Projectiles[i].HitBoss = true;
+                    ActiveBoss.TakeDamage(Projectiles[i].Damage);
+                    if (!Projectiles[i].Piercing)
+                    {
+                        Projectiles[i].IsActive = false;
+                    }
+                    if (!ActiveBoss.IsActive)
+                    {
+                        OnBossDefeated();
+                    }
+                }
             }
             else
             {
@@ -1371,6 +1444,41 @@ public sealed class GameEngine
             }
         }
 
+        // 4b. Update Active Stage Boss & Multi-Directional Attacks
+        if (ActiveBoss.IsActive)
+        {
+            Span<Vector2f> bossShotPositions = stackalloc Vector2f[5];
+            Span<Vector2f> bossShotVelocities = stackalloc Vector2f[5];
+            int shotsFired = ActiveBoss.Update(
+                dt,
+                Player.Position,
+                Camera.X,
+                Camera.ViewportWidth,
+                bossShotPositions,
+                bossShotVelocities);
+
+            if (shotsFired > 0)
+            {
+                for (int s = 0; s < shotsFired; s++)
+                {
+                    SpawnProjectile(bossShotPositions[s], bossShotVelocities[s], damage: 1, fromPlayer: false, piercing: false, isBossShot: true);
+                }
+                TriggerAudio(AudioEvent.MonsterShoot);
+            }
+
+            if (ActiveBoss.BoundingBox.Overlaps(Player.BoundingBox) && Player.InvulnerabilityTimer <= 0 && !Player.HasInvulnerabilityPowerup)
+            {
+                Player.TakeDamage(2);
+                Player.Velocity.X = -170.0f;
+                Player.Velocity.Y = -120.0f;
+                if (Player.Health <= 0)
+                {
+                    EnterGameOver("CRUSHED BY BOSS MONSTER!");
+                    return;
+                }
+            }
+        }
+
         // 5. Update active monster death animation effects
         for (int i = 0; i < DeathEffects.Length; i++)
         {
@@ -1404,11 +1512,80 @@ public sealed class GameEngine
         ? "CURRENT MAGNET! PULLS NEARBY LOOT"
         : "TRACTOR BEAM! PULLS NEARBY LOOT";
 
+    private void CheckAndTriggerStageBoss()
+    {
+        if (!CurrentTheme.HasBossEncounters || ActiveBoss.IsActive) return;
+
+        float triggerX = GetBossTriggerX(CurrentStage);
+        if (Player.Position.X < triggerX) return;
+
+        int arenaChunk = WorldGenerator.GetBossArenaStartChunk(CurrentStage);
+        var bossSpr = CurrentTheme.Assets.BossSprites![0];
+        ActiveBoss.Spawn(CurrentStage, arenaChunk, bossSpr.Width, bossSpr.Height, isFloating: CurrentTheme.ZeroGravity);
+
+        // Clear any stray regular enemies inside the boss arena bounds
+        for (int i = 0; i < Monsters.Length; i++)
+        {
+            if (Monsters[i].IsActive && Monsters[i].Position.X >= ActiveBoss.ArenaLeftX && Monsters[i].Position.X <= ActiveBoss.ArenaRightX)
+            {
+                Monsters[i].IsActive = false;
+            }
+        }
+
+        ShowNotification($"DEFEAT BOSS MONSTER TO FINISH STAGE {CurrentStage}", 3.2f, EgaColorIndex.Yellow);
+        TriggerAudio(AudioEvent.BossAppear);
+    }
+
+    private void OnBossDefeated()
+    {
+        int clearedStage = CurrentStage;
+        int reward = 5000 * clearedStage;
+        Player.Score += reward;
+        CurrentStage++;
+
+        TriggerAudio(AudioEvent.BossDefeated | AudioEvent.MonsterDie);
+
+        // Dramatic multi-burst explosion across the defeated giant boss body
+        for (int k = 0; k < 6; k++)
+        {
+            float ox = (k % 3) * (ActiveBoss.Width * 0.35f);
+            float oy = (k / 3) * (ActiveBoss.Height * 0.45f);
+            SpawnDeathEffect(MonsterType.HeavyGuard,
+                new Vector2f(ActiveBoss.Position.X + ox, ActiveBoss.Position.Y + oy),
+                24.0f, 24.0f, Direction.Left);
+        }
+
+        // Guaranteed victory reward drops (MedKit + bonus combat powerup) on the flat arena floor
+        float dropY = ActiveBoss.FloorY - 14.0f;
+        float dropX = ActiveBoss.Position.X + ActiveBoss.Width * 0.3f;
+        ForceSpawnPickup(PickupType.MedKit, new Vector2f(dropX, dropY));
+        PickupType bonusType = !Player.HasRapidFire ? PickupType.RapidFire : PickupType.PiercingPlasma;
+        ForceSpawnPickup(bonusType, new Vector2f(dropX + 20.0f, dropY));
+
+        ShowNotification($"STAGE {clearedStage} COMPLETE! +{reward} PTS", 3.2f, EgaColorIndex.BrightGreen);
+    }
+
+    private void ForceSpawnPickup(PickupType type, Vector2f pos)
+    {
+        int targetIndex = -1;
+        for (int i = 0; i < Pickups.Length; i++)
+        {
+            if (!Pickups[i].IsActive)
+            {
+                targetIndex = i;
+                break;
+            }
+        }
+        if (targetIndex < 0) targetIndex = 0;
+        Pickups[targetIndex].Spawn(type, pos);
+    }
+
     private void UpdatePickups(float dt)
     {
         bool magnetActive = Player.HasItemMagnet && CurrentTheme.ZeroGravity;
-        float playerCx = Player.Position.X + PlayerEntity.BoxOffset.X + PlayerEntity.BoxWidth * 0.5f;
-        float playerCy = Player.Position.Y + PlayerEntity.BoxOffset.Y + PlayerEntity.BoxHeight * 0.5f;
+        var pBox = Player.BoundingBox;
+        float playerCx = pBox.X + pBox.Width * 0.5f;
+        float playerCy = pBox.Y + pBox.Height * 0.5f;
 
         for (int i = 0; i < Pickups.Length; i++)
         {
@@ -1510,12 +1687,12 @@ public sealed class GameEngine
     {
         for (int i = 0; i < Projectiles.Length; i++)
         {
-            if (!Projectiles[i].IsActive) continue;
+            if (!Projectiles[i].IsActive || Projectiles[i].IsBossShot) continue;
             AABB boxA = GetSweptProjectileBox(in Projectiles[i], dt);
 
             for (int j = i + 1; j < Projectiles.Length; j++)
             {
-                if (!Projectiles[j].IsActive) continue;
+                if (!Projectiles[j].IsActive || Projectiles[j].IsBossShot) continue;
 
                 bool opposingTeams = Projectiles[i].FromPlayer != Projectiles[j].FromPlayer;
                 bool differingTrajectories =
@@ -1582,7 +1759,7 @@ public sealed class GameEngine
             }
         }
 
-        // 4. Monsters
+        // 4. Monsters & Active Stage Boss
         for (int i = 0; i < Monsters.Length; i++)
         {
             if (Monsters[i].IsActive)
@@ -1591,6 +1768,10 @@ public sealed class GameEngine
                 int sy = Camera.WorldToScreenY(Monsters[i].Position.Y);
                 CurrentTheme.DrawMonster(FrameBuffer, Monsters[i], sx, sy);
             }
+        }
+        if (ActiveBoss.IsActive)
+        {
+            GameRenderer.DrawBoss(FrameBuffer, CurrentTheme.Assets, ActiveBoss, Camera);
         }
 
         // 4b. Monster Death Animations
@@ -1667,6 +1848,12 @@ public sealed class GameEngine
             FrameBuffer.FillRect(bannerX, bannerY, bannerW, 14, EgaColorIndex.Black);
             FrameBuffer.DrawRect(bannerX, bannerY, bannerW, 14, ActiveNotification.Color);
             FrameBuffer.DrawText(bannerX + 8, bannerY + 3, ActiveNotification.Text, ActiveNotification.Color);
+        }
+
+        // 8b. Temporary Stage Boss HP Bar (shown only while actively engaged with boss on screen)
+        if (ActiveBoss.IsActive && ActiveBoss.IsEngagedOnScreen)
+        {
+            GameRenderer.DrawBossHealthBar(FrameBuffer, CurrentTheme.Assets, ActiveBoss);
         }
 
         // 9. Game Over / Death Banner (Wait for Key to Respawn)

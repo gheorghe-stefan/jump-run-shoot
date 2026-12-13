@@ -1360,6 +1360,87 @@ window.gameInterop = {
             }
         },
 
+        // Boss Appear: dramatic retro warning klaxon + deep monstrous rumble
+        playBossAppear: function () {
+            if (!this.ctx) return;
+            this.resume();
+            const now = this.ctx.currentTime;
+
+            // 3 pulsing warning siren tones
+            for (let i = 0; i < 3; i++) {
+                const start = now + i * 0.22;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = "sawtooth";
+                osc.frequency.setValueAtTime(220, start);
+                osc.frequency.linearRampToValueAtTime(440, start + 0.10);
+                osc.frequency.linearRampToValueAtTime(180, start + 0.20);
+                gain.gain.setValueAtTime(0.28, start);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.21);
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start(start);
+                osc.stop(start + 0.21);
+            }
+
+            // Deep ominous bass roar underneath
+            const sub = this.ctx.createOscillator();
+            const subGain = this.ctx.createGain();
+            sub.type = "triangle";
+            sub.frequency.setValueAtTime(95, now);
+            sub.frequency.exponentialRampToValueAtTime(42, now + 0.72);
+            subGain.gain.setValueAtTime(0.36, now);
+            subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.72);
+            sub.connect(subGain);
+            subGain.connect(this.masterGain);
+            sub.start(now);
+            sub.stop(now + 0.72);
+        },
+
+        // Boss Defeated: massive explosion rumble + triumphant 5-note stage-clear retro fanfare
+        playBossDefeated: function () {
+            if (!this.ctx) return;
+            this.resume();
+            const now = this.ctx.currentTime;
+
+            if (this.noiseBuffer) {
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = this.noiseBuffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = "lowpass";
+                filter.frequency.setValueAtTime(900, now);
+                filter.frequency.exponentialRampToValueAtTime(120, now + 0.55);
+                const nGain = this.ctx.createGain();
+                nGain.gain.setValueAtTime(0.38, now);
+                nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+                noise.connect(filter);
+                filter.connect(nGain);
+                nGain.connect(this.masterGain);
+                noise.start(now);
+                noise.stop(now + 0.55);
+            }
+
+            const fanfare = [
+                { freq: 523.25, start: 0.15, dur: 0.12 }, // C5
+                { freq: 659.25, start: 0.28, dur: 0.12 }, // E5
+                { freq: 783.99, start: 0.41, dur: 0.12 }, // G5
+                { freq: 1046.50, start: 0.54, dur: 0.38 } // C6
+            ];
+            for (let i = 0; i < fanfare.length; i++) {
+                const n = fanfare[i];
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = "square";
+                osc.frequency.setValueAtTime(n.freq, now + n.start);
+                gain.gain.setValueAtTime(0.24, now + n.start);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start(now + n.start);
+                osc.stop(now + n.start + n.dur);
+            }
+        },
+
         dispatchFlags: function (flags) {
             if (!flags || this.isMuted) return;
             if (flags & 1) this.playPlayerShoot();
@@ -1381,6 +1462,8 @@ window.gameInterop = {
             if (flags & 64) this.playPickup();
             if (flags & 128) this.playPlayerDamage();
             if (flags & 256) this.playPlayerDie();
+            if (flags & 16384) this.playBossAppear();
+            if (flags & 32768) this.playBossDefeated();
         }
     }
 };

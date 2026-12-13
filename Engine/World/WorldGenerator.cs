@@ -24,6 +24,14 @@ public sealed class WorldGenerator
     public const int MinGroundRow = 23;
     public const int MaxGroundRow = 28;
     public const int MaxContiguousHazardWidth = 4;
+    public const int BossChunkInterval = 64;   // ~16,384 px (~5 min of normal exploration/combat) per stage boss
+    public const int BossArenaChunkCount = 2;  // 2-chunk (512px) wide flat, platform-free boss arena
+
+    public static bool IsBossArenaChunk(int chunkIndex) =>
+        chunkIndex >= BossChunkInterval && (chunkIndex % BossChunkInterval) < BossArenaChunkCount;
+
+    public static int GetBossArenaStartChunk(int stage) =>
+        Math.Max(1, stage) * BossChunkInterval;
 
     public string Seed { get; private set; } = DefaultSeed;
     private ulong _numericSeed;
@@ -108,6 +116,12 @@ public sealed class WorldGenerator
             return chunk;
         }
 
+        if (IsBossArenaChunk(chunkIndex))
+        {
+            GenerateBossArenaChunk(chunk, chunkIndex);
+            return chunk;
+        }
+
         var rng = CreateChunkRng(chunkIndex, 0x71D3_49E2_A85F_103BUL);
         ZoneStyle zone = GetZoneForChunk(chunkIndex);
         bool mirrored = rng.NextBool(0.5f);
@@ -156,6 +170,49 @@ public sealed class WorldGenerator
         {
             chunk.SetTile(TileChunk.ChunkWidth - 1, r, TileType.Border);
         }
+    }
+
+    /// <summary>
+    /// Generates a flat, open, platform-free Boss Arena chunk so grounded bosses (Robot, Dragon)
+    /// stand cleanly on flat ground and zero-G bosses (Whale, Dreadnought) float in open space.
+    /// Gently ramps the outer 5 columns to match adjacent chunk boundaries seamlessly (<=1 tile/col).
+    /// </summary>
+    private void GenerateBossArenaChunk(TileChunk chunk, int chunkIndex)
+    {
+        int localArenaIdx = chunkIndex % BossChunkInterval;
+        int leftRow = GetBoundaryGroundRow(chunkIndex);
+        int rightRow = GetBoundaryGroundRow(chunkIndex + 1);
+        int[] floorRows = new int[TileChunk.ChunkWidth];
+
+        for (int c = 0; c < TileChunk.ChunkWidth; c++)
+        {
+            floorRows[c] = TileChunk.FloorRow;
+        }
+
+        if (localArenaIdx == 0)
+        {
+            // Entry chunk: smoothly ramp from leftRow down to FloorRow over cols 0..4, then flat FloorRow across cols 5..15
+            int cur = leftRow;
+            for (int c = 0; c < 5; c++)
+            {
+                floorRows[c] = cur;
+                if (cur < TileChunk.FloorRow) cur++;
+                else if (cur > TileChunk.FloorRow) cur--;
+            }
+        }
+        else if (localArenaIdx == BossArenaChunkCount - 1)
+        {
+            // Exit chunk: flat FloorRow across cols 0..10, then smoothly ramp to rightRow over cols 11..15
+            int cur = rightRow;
+            for (int c = TileChunk.ChunkWidth - 1; c >= TileChunk.ChunkWidth - 5; c--)
+            {
+                floorRows[c] = cur;
+                if (cur < TileChunk.FloorRow) cur++;
+                else if (cur > TileChunk.FloorRow) cur--;
+            }
+        }
+
+        ApplyTerrainFloor(chunk, floorRows);
     }
 
     /// <summary>

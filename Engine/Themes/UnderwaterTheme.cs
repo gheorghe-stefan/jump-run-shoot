@@ -158,20 +158,20 @@ public sealed class UnderwaterTheme : SpriteThemeBase
             // Mid rows (35..90): Deep Blue ocean water
             b.FillRect(0, 35, 320, 55, EgaColorIndex.Blue);
 
-            // Deep rows (90..167): Abyssal transition into Black
+            // Deep rows (90..167): Abyssal transition into Black (strictly periodic mod 320 for seamless wrap)
             for (int y = 90; y < 140; y++)
             {
                 int density = (y - 90) / 7;
                 for (int x = 0; x < 320; x++)
                 {
-                    bool isBlack = ((x ^ (y * 3)) % 8) < density;
+                    bool isBlack = (((x & 7) ^ ((y * 3) & 7)) < density);
                     b.SetPixel(x, y, isBlack ? EgaColorIndex.Black : EgaColorIndex.Blue);
                 }
             }
             b.FillRect(0, 140, 320, 28, EgaColorIndex.Black);
 
-            // Diagonal Sunbeams / Light Caustics slicing down from top (rows 0..80)
-            int[] rayPositions = { 35, 115, 195, 275 };
+            // Diagonal Sunbeams / Light Caustics slicing down from top (rows 0..80), evenly spaced (period 80 divides 320 cleanly)
+            int[] rayPositions = { 20, 100, 180, 260 };
             foreach (int rx in rayPositions)
             {
                 for (int y = 0; y < 80; y++)
@@ -181,7 +181,7 @@ public sealed class UnderwaterTheme : SpriteThemeBase
                     for (int bw = 0; bw < beamWidth; bw++)
                     {
                         int px = (rx + xOffset + bw) % 320;
-                        if ((px + y) % 3 == 0)
+                        if (((px + y) & 1) == 0 && (bw % 2 == 0))
                         {
                             b.SetPixel(px, y, EgaColorIndex.BrightCyan);
                         }
@@ -206,8 +206,8 @@ public sealed class UnderwaterTheme : SpriteThemeBase
             b.SetPixel(172, 44, EgaColorIndex.BrightWhite);
             b.SetPixel(173, 42, EgaColorIndex.BrightCyan);
 
-            // Distant Sunken Atlantean Ruins / Colonnade along y: 100..167
-            for (int colX = 15; colX < 320; colX += 45)
+            // Distant Sunken Atlantean Ruins / Colonnade along y: 100..167 (period 40 divides 320 cleanly -> seamless wrap)
+            for (int colX = 15; colX < 320; colX += 40)
             {
                 // Stone pillar
                 b.FillRect(colX, 105, 10, 63, EgaColorIndex.Blue);
@@ -549,102 +549,76 @@ public sealed class UnderwaterTheme : SpriteThemeBase
         });
 
     // =========================================================================
-    // 3. Player: Deep-Sea Scuba Diver (24x24 with OffsetX = -5; Climb 14x24)
+    // 3. Player: Compact 1-Cell-Tall Swimming Scuba Diver (24x24, sprite in y: 4..16)
+    //    Fits cleanly through 1-cell (16px) underwater tunnels in zero-gravity!
     // =========================================================================
 
     private static EgaSprite BakeDiverAction(int finKick, int gunBob, bool isHoverGlide) =>
         EgaSprite.Bake(24, 24, b =>
         {
-            const int ox = 5;
+            int kick = Math.Clamp(finKick, -1, 1);
+            int gy = 9 + Math.Clamp(gunBob, 0, 1);
 
-            // 1. Brass Dive Helmet (ox+2..ox+9, y: 0..6)
-            b.FillRect(ox + 2, 0, 8, 6, EgaColorIndex.Yellow);
-            b.DrawRect(ox + 2, 0, 8, 6, EgaColorIndex.Black);
-            b.DrawHLine(ox + 3, 0, 6, EgaColorIndex.BrightWhite); // Brass crown gleam
+            // 1. Scuba Oxygen Tank strapped horizontally on diver's back (x: 6..12, y: 4..7)
+            b.FillRect(6, 4, 7, 4, EgaColorIndex.LightGray);
+            b.DrawRect(6, 4, 7, 4, EgaColorIndex.Black);
+            b.DrawHLine(7, 5, 5, EgaColorIndex.BrightWhite); // Metallic gleam
+            b.SetPixel(13, 5, EgaColorIndex.Yellow);         // Brass valve
+            // Escaping micro-bubbles from regulator
+            b.SetPixel(11, 2, EgaColorIndex.BrightCyan);
+            b.SetPixel(9, 3, EgaColorIndex.BrightWhite);
 
-            // Large circular glass faceplate visor (ox+6..ox+9, y: 1..4)
-            b.FillRect(ox + 5, 1, 4, 4, EgaColorIndex.BrightCyan);
-            b.DrawRect(ox + 5, 1, 4, 4, EgaColorIndex.Black);
-            b.SetPixel(ox + 6, 1, EgaColorIndex.BrightWhite);      // Visor glare
-            b.SetPixel(ox + 7, 2, EgaColorIndex.Black);            // Diver eye visible inside
+            // 2. Streamlined Horizontal Neoprene Dive Suit Body (x: 5..15, y: 7..14)
+            b.FillRect(5, 7, 10, 6, EgaColorIndex.Blue);
+            b.DrawRect(5, 7, 10, 6, EgaColorIndex.Black);
+            b.DrawHLine(6, 9, 8, EgaColorIndex.Yellow);      // High-visibility safety stripe
+            b.FillRect(9, 7, 2, 6, EgaColorIndex.Black);     // Weight belt
+            b.SetPixel(9, 9, EgaColorIndex.Yellow);          // Brass buckle
 
-            // Helmet neck collar with brass rivets (y: 5..6)
-            b.FillRect(ox + 2, 5, 8, 2, EgaColorIndex.Brown);
-            b.SetPixel(ox + 4, 5, EgaColorIndex.Yellow);
-            b.SetPixel(ox + 7, 5, EgaColorIndex.Yellow);
+            // 3. Brass Dive Helmet & Bright Cyan Visor facing right (x: 13..19, y: 5..12)
+            b.FillRect(13, 5, 6, 7, EgaColorIndex.Yellow);
+            b.DrawRect(13, 5, 6, 7, EgaColorIndex.Black);
+            b.DrawHLine(14, 6, 4, EgaColorIndex.BrightWhite); // Brass crown shine
+            b.FillRect(16, 6, 3, 4, EgaColorIndex.BrightCyan);
+            b.DrawRect(16, 6, 3, 4, EgaColorIndex.Black);
+            b.SetPixel(17, 7, EgaColorIndex.BrightWhite);    // Glass glare
+            b.SetPixel(17, 8, EgaColorIndex.Black);          // Diver eye
 
-            // 2. Scuba Oxygen Tank on back (ox-1..ox+1, y: 3..12)
-            b.FillRect(ox - 1, 3, 3, 10, EgaColorIndex.LightGray);
-            b.DrawRect(ox - 1, 3, 3, 10, EgaColorIndex.Black);
-            b.DrawHLine(ox - 1, 3, 3, EgaColorIndex.BrightWhite);  // Tank valve
-            // Black rubber breathing regulator hose looping into helmet
-            b.SetPixel(ox, 2, EgaColorIndex.Black);
-            b.SetPixel(ox + 1, 2, EgaColorIndex.Black);
-            b.SetPixel(ox + 2, 3, EgaColorIndex.Black);
-            // Escaping air bubbles from regulator
-            b.SetPixel(ox + 1, 0, EgaColorIndex.BrightCyan);
-            b.SetPixel(ox, -1, EgaColorIndex.BrightWhite);
+            // 4. Pneumatic Speargun Harpoon Blaster aimed right (x: 15..23, y: gy..gy+3)
+            b.FillRect(14, gy + 1, 3, 2, EgaColorIndex.Black); // Gloved grip
+            b.FillRect(16, gy, 6, 2, EgaColorIndex.LightGray);
+            b.DrawHLine(16, gy, 6, EgaColorIndex.BrightWhite);
+            b.DrawHLine(16, gy + 2, 5, EgaColorIndex.DarkGray);
+            b.DrawHLine(21, gy, 3, EgaColorIndex.BrightWhite); // Barbed harpoon tip
+            b.SetPixel(22, gy - 1, EgaColorIndex.BrightCyan);
 
-            // 3. Neoprene Dive Suit & Torso (ox+2..ox+9, y: 7..14)
-            b.FillRect(ox + 2, 7, 7, 7, EgaColorIndex.Blue);
-            b.DrawRect(ox + 2, 7, 7, 7, EgaColorIndex.Black);
-            // High-visibility yellow safety chest stripe
-            b.DrawHLine(ox + 3, 9, 5, EgaColorIndex.Yellow);
-            // Weight belt with brass buckle (y: 13..14)
-            b.FillRect(ox + 2, 13, 7, 2, EgaColorIndex.Black);
-            b.FillRect(ox + 5, 13, 2, 2, EgaColorIndex.Yellow);
-
-            // 4. Pneumatic Speargun Harpoon Blaster (aimed right, y: 8+gunBob..11+gunBob)
-            int gy = 8 + gunBob;
-            // Diver hands / rubber gloves holding grip
-            b.FillRect(ox + 7, gy + 1, 3, 3, EgaColorIndex.Black);
-            // Speargun barrel & stock (x: ox+9..ox+16)
-            b.FillRect(ox + 9, gy, 8, 2, EgaColorIndex.LightGray);
-            b.DrawHLine(ox + 9, gy, 8, EgaColorIndex.BrightWhite);
-            b.DrawRect(ox + 9, gy, 8, 2, EgaColorIndex.Black);
-            // Barbed harpoon steel spear tip (x: ox+17..ox+18)
-            b.DrawHLine(ox + 17, gy, 2, EgaColorIndex.BrightWhite);
-            b.SetPixel(ox + 18, gy - 1, EgaColorIndex.BrightCyan); // Spear barb
-            // Pneumatic air pressure canister underneath barrel
-            b.FillRect(ox + 11, gy + 2, 5, 2, EgaColorIndex.DarkGray);
-            b.DrawRect(ox + 11, gy + 2, 5, 2, EgaColorIndex.Black);
-
-            // 5. Scuba Fins & Swimming Flutter Kick (y: 15..23)
-            b.FillRect(ox + 3, 15, 6, 3, EgaColorIndex.Blue); // Neoprene thighs
-            b.DrawRect(ox + 3, 15, 6, 3, EgaColorIndex.Black);
-
+            // 5. Kicking Yellow Swim Flippers behind diver (x: 0..5, y: 7..15)
             if (isHoverGlide)
             {
-                // Streamlined horizontal swim / hover pose
-                // Flippers extended straight back together (x: ox-3..ox+3, y: 17..20)
-                b.FillRect(ox - 3, 17, 7, 3, EgaColorIndex.Yellow);
-                b.DrawRect(ox - 3, 17, 7, 3, EgaColorIndex.Black);
-                b.DrawHLine(ox - 3, 18, 7, EgaColorIndex.BrightWhite);
-                // Trailing dual bubble wake stream
-                b.SetPixel(ox - 4, 16, EgaColorIndex.BrightCyan);
-                b.SetPixel(ox - 5, 19, EgaColorIndex.BrightWhite);
+                // Streamlined horizontal glide fins
+                b.FillRect(1, 9, 5, 3, EgaColorIndex.Yellow);
+                b.DrawRect(1, 9, 5, 3, EgaColorIndex.Black);
+                b.SetPixel(2, 10, EgaColorIndex.BrightWhite);
+                b.SetPixel(0, 8, EgaColorIndex.BrightCyan);
+                b.SetPixel(0, 12, EgaColorIndex.BrightWhite);
             }
             else
             {
-                // 4-Frame Flutter Kick Animation
-                int rightFinY = 18 + finKick;
-                int leftFinY = 18 - finKick;
+                int upperFinY = 7 + (kick > 0 ? 0 : (kick < 0 ? 2 : 1));
+                int lowerFinY = 12 - (kick > 0 ? 0 : (kick < 0 ? 2 : 1));
 
-                // Right flipper
-                b.FillRect(ox + 1, rightFinY, 4, 4, EgaColorIndex.Yellow);
-                b.DrawRect(ox + 1, rightFinY, 4, 4, EgaColorIndex.Black);
-                b.DrawHLine(ox + 1, rightFinY + 1, 4, EgaColorIndex.BrightWhite);
+                b.FillRect(1, upperFinY, 5, 3, EgaColorIndex.Yellow);
+                b.DrawRect(1, upperFinY, 5, 3, EgaColorIndex.Black);
+                b.SetPixel(2, upperFinY + 1, EgaColorIndex.BrightWhite);
 
-                // Left flipper
-                b.FillRect(ox + 6, leftFinY, 4, 4, EgaColorIndex.Yellow);
-                b.DrawRect(ox + 6, leftFinY, 4, 4, EgaColorIndex.Black);
-                b.DrawHLine(ox + 6, leftFinY + 1, 4, EgaColorIndex.BrightWhite);
+                b.FillRect(1, lowerFinY, 5, 3, EgaColorIndex.Yellow);
+                b.DrawRect(1, lowerFinY, 5, 3, EgaColorIndex.Black);
+                b.SetPixel(2, lowerFinY + 1, EgaColorIndex.BrightWhite);
 
-                // Bubble puff behind kicking flipper
-                if (finKick != 0)
+                if (kick != 0)
                 {
-                    b.SetPixel(ox, rightFinY + 2, EgaColorIndex.BrightCyan);
-                    b.SetPixel(ox - 1, leftFinY + 2, EgaColorIndex.BrightWhite);
+                    b.SetPixel(0, upperFinY + 1, EgaColorIndex.BrightCyan);
+                    b.SetPixel(0, lowerFinY + 1, EgaColorIndex.BrightWhite);
                 }
             }
         }, offsetX: -5, offsetY: 0);
@@ -652,33 +626,22 @@ public sealed class UnderwaterTheme : SpriteThemeBase
     private static EgaSprite BakeDiverClimb(int step) =>
         EgaSprite.Bake(14, 24, b =>
         {
-            // Back of diver's brass helmet
-            b.FillRect(3, 0, 8, 5, EgaColorIndex.Yellow);
-            b.DrawRect(3, 0, 8, 5, EgaColorIndex.Black);
-            b.DrawHLine(4, 0, 6, EgaColorIndex.BrightWhite);
+            // Compact 1-cell-tall diver rear view (y: 4..16)
+            b.FillRect(4, 4, 6, 4, EgaColorIndex.Yellow);
+            b.DrawRect(4, 4, 6, 4, EgaColorIndex.Black);
+            b.DrawHLine(5, 5, 4, EgaColorIndex.BrightWhite);
 
-            // Dual Scuba Oxygen Tanks on diver's back
-            b.FillRect(2, 5, 4, 9, EgaColorIndex.LightGray);
-            b.DrawRect(2, 5, 4, 9, EgaColorIndex.Black);
-            b.FillRect(8, 5, 4, 9, EgaColorIndex.LightGray);
-            b.DrawRect(8, 5, 4, 9, EgaColorIndex.Black);
+            b.FillRect(3, 8, 3, 5, EgaColorIndex.LightGray);
+            b.DrawRect(3, 8, 3, 5, EgaColorIndex.Black);
+            b.FillRect(8, 8, 3, 5, EgaColorIndex.LightGray);
+            b.DrawRect(8, 8, 3, 5, EgaColorIndex.Black);
 
-            // Arms gripping nautical ladder rungs
-            int leftArmY = 5 - (step * 2);
-            int rightArmY = 5 + (step * 2);
-            b.FillRect(0, leftArmY, 3, 5, EgaColorIndex.Black);
-            b.FillRect(11, rightArmY, 3, 5, EgaColorIndex.Black);
-
-            // Neoprene legs & yellow swim flippers kicking
-            b.FillRect(3, 14, 8, 4, EgaColorIndex.Blue);
-            b.DrawRect(3, 14, 8, 4, EgaColorIndex.Black);
-
-            int leftFinY = 18 + (step * 2);
-            int rightFinY = 18 - (step * 2);
-            b.FillRect(2, leftFinY, 4, 4, EgaColorIndex.Yellow);
-            b.DrawRect(2, leftFinY, 4, 4, EgaColorIndex.Black);
-            b.FillRect(8, rightFinY, 4, 4, EgaColorIndex.Yellow);
-            b.DrawRect(8, rightFinY, 4, 4, EgaColorIndex.Black);
+            int leftFinY = 13 + (step > 0 ? 1 : 0);
+            int rightFinY = 13 + (step > 0 ? 0 : 1);
+            b.FillRect(3, leftFinY, 3, 3, EgaColorIndex.Yellow);
+            b.DrawRect(3, leftFinY, 3, 3, EgaColorIndex.Black);
+            b.FillRect(8, rightFinY, 3, 3, EgaColorIndex.Yellow);
+            b.DrawRect(8, rightFinY, 3, 3, EgaColorIndex.Black);
         });
 
     // =========================================================================

@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.7.36";
-    public const string BuildTag = "Nature Garden: custom seamlessly looping pastoral OPL2/FM meadow soundtrack (bgm_nature.wav)";
+    public const string Version = "0.7.37";
+    public const string BuildTag = "Stage Bosses (Robot/Dragon/Whale/Dreadnought), 1-cell zero-G diver/ship, Nature art overhaul & seamless parallax";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

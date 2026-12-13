@@ -23,6 +23,8 @@ public sealed class PlayerEntity
     public const float LowProfileBoxOffsetX = -3.0f; // Centered at Position.X + 8 (same axis as standard BoxOffset.X=2, BoxWidth=12)
     public const float LowProfileBoxHeight = 10.0f;
     public const float LowProfileBoxOffsetY = 14.0f; // Tidier 1-cell-high grounded Caterpillar hitbox (feet stay at Position.Y + 24)
+    public const float CompactFlightBoxHeight = 11.0f;
+    public const float CompactFlightBoxOffsetY = 5.0f; // 1-cell-tall hitbox (Y+5..Y+16) for zero-G Underwater diver & Space starfighter to fly through 1-cell tunnels!
     public const float CrouchTransitionDuration = 0.12f;
     public const float ShootAnimDuration = 0.16f;
     public const float MetamorphosisDuration = 0.65f;
@@ -42,6 +44,7 @@ public sealed class PlayerEntity
     public float CrouchTimer = 0.0f;
     public float CrouchWalkAnimTimer = 0.0f;
     public bool IsLowProfile = false;
+    public bool IsCompactFlight = false;
     public bool IsButterflyForm = false;
     public float MetamorphosisTimer = 0.0f;
     public bool MetamorphosisToButterfly = false;
@@ -62,6 +65,7 @@ public sealed class PlayerEntity
     public AudioEvent PendingAudioEvents = AudioEvent.None;
 
     public bool UsesWideCaterpillarBox => IsLowProfile && !IsFlying && !IsClimbing;
+    public bool UsesCompactFlightBox => IsCompactFlight && IsFlying;
 
     public AABB BoundingBox
     {
@@ -69,6 +73,8 @@ public sealed class PlayerEntity
         {
             float w = UsesWideCaterpillarBox ? LowProfileBoxWidth : BoxWidth;
             float ox = UsesWideCaterpillarBox ? LowProfileBoxOffsetX : BoxOffset.X;
+            if (UsesCompactFlightBox)
+                return new(Position.X + ox, Position.Y + CompactFlightBoxOffsetY, w, CompactFlightBoxHeight);
             if (IsCrouching)
                 return new(Position.X + ox, Position.Y + CrouchBoxOffsetY, w, CrouchBoxHeight);
             if (UsesWideCaterpillarBox)
@@ -102,6 +108,7 @@ public sealed class PlayerEntity
         CrouchTimer = 0.0f;
         CrouchWalkAnimTimer = 0.0f;
         IsLowProfile = false;
+        IsCompactFlight = false;
         IsButterflyForm = false;
         MetamorphosisTimer = 0.0f;
         MetamorphosisToButterfly = false;
@@ -127,9 +134,11 @@ public sealed class PlayerEntity
             float bulletX = Facing == Direction.Right
                 ? Position.X + activeOx + activeW + 1.0f
                 : Position.X + activeOx - 7.0f;
-            float bulletY = IsCrouching
-                ? Position.Y + 17.0f
-                : (UsesWideCaterpillarBox ? Position.Y + 16.0f : Position.Y + 10.0f);
+            float bulletY = UsesCompactFlightBox
+                ? Position.Y + 9.0f
+                : (IsCrouching
+                    ? Position.Y + 17.0f
+                    : (UsesWideCaterpillarBox ? Position.Y + 16.0f : Position.Y + 10.0f));
             spawnPos = new Vector2f(bulletX, bulletY);
             float speed = PhysicsConstants.ProjectileSpeed;
             vel = new Vector2f(Facing == Direction.Right ? speed : -speed, 0);
@@ -484,15 +493,19 @@ public sealed class PlayerEntity
             Velocity.Y = MathF.Min(Velocity.Y + PhysicsConstants.Gravity * dt, PhysicsConstants.MaxFallSpeed);
         }
 
-        // 3. AABB Collision Resolution against Tile Grid (1-cell crouch box, or 2-wide x 1-high Caterpillar box)
+        // 3. AABB Collision Resolution against Tile Grid (1-cell compact zero-G flight, 1-cell crouch, or 2-wide x 1-high Caterpillar)
         float activeBoxWidth = UsesWideCaterpillarBox ? LowProfileBoxWidth : BoxWidth;
         float activeBoxOffsetX = UsesWideCaterpillarBox ? LowProfileBoxOffsetX : BoxOffset.X;
-        float activeBoxHeight = IsCrouching
-            ? CrouchBoxHeight
-            : (UsesWideCaterpillarBox ? LowProfileBoxHeight : BoxHeight);
-        Vector2f activeBoxOffset = IsCrouching
-            ? new Vector2f(activeBoxOffsetX, CrouchBoxOffsetY)
-            : (UsesWideCaterpillarBox ? new Vector2f(activeBoxOffsetX, LowProfileBoxOffsetY) : BoxOffset);
+        float activeBoxHeight = UsesCompactFlightBox
+            ? CompactFlightBoxHeight
+            : (IsCrouching
+                ? CrouchBoxHeight
+                : (UsesWideCaterpillarBox ? LowProfileBoxHeight : BoxHeight));
+        Vector2f activeBoxOffset = UsesCompactFlightBox
+            ? new Vector2f(activeBoxOffsetX, CompactFlightBoxOffsetY)
+            : (IsCrouching
+                ? new Vector2f(activeBoxOffsetX, CrouchBoxOffsetY)
+                : (UsesWideCaterpillarBox ? new Vector2f(activeBoxOffsetX, LowProfileBoxOffsetY) : BoxOffset));
 
         // When widening into 2-cell Caterpillar box (e.g., after Butterfly morph or exiting a vine ladder next to a wall),
         // nudge horizontally out of any immediate single-sided solid overlap so the body never embeds in a wall/crate.

@@ -41,6 +41,19 @@ public sealed class Camera2D
         Y += (desiredY - Y) * factor;
     }
 
+    /// <summary>
+    /// Prevents rightward camera scrolling past <paramref name="maxX"/> (e.g. while an active stage boss
+    /// blocks rightward progression), while leaving leftward scrolling completely unlocked so the player
+    /// can retreat to gather health or powerups.
+    /// </summary>
+    public void ClampMaxX(float maxX)
+    {
+        if (X > maxX)
+        {
+            X = maxX;
+        }
+    }
+
     public int WorldToScreenX(float worldX) => (int)MathF.Round(worldX - X);
     public int WorldToScreenY(float worldY) => (int)MathF.Round(worldY - Y);
 }

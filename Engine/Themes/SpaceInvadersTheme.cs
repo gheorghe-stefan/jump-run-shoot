@@ -541,122 +541,94 @@ public sealed class SpaceInvadersTheme : SpriteThemeBase
         });
 
     // =========================================================================
-    // 3. Player: Starfighter Spacecraft (24x24 with OffsetX = -5; Climb 14x24)
+    // 3. Player: Compact 1-Cell-Tall Starfighter Spacecraft (24x24, sprite in y: 4..16)
+    //    Fits cleanly through 1-cell (16px) space station tunnels in zero-gravity!
     // =========================================================================
 
     private static EgaSprite BakeStarfighterAction(int thrustLevel, int pitchAngle) =>
         EgaSprite.Bake(24, 24, b =>
         {
             const int ox = 5;
-            int py = 10 + pitchAngle;
+            int py = 10 + Math.Clamp(pitchAngle, -1, 1);
 
-            // 1. Sleek Starfighter Delta-Wing Hull (ox..ox+18, py-7..py+7)
-            // Needle nosecone facing right (x: ox+15..ox+18)
-            b.FillRect(ox + 15, py, 4, 2, EgaColorIndex.BrightWhite);
-            b.DrawRect(ox + 15, py, 4, 2, EgaColorIndex.Black);
+            // 1. Sleek 1-Cell-Tall Starfighter Delta-Wing Hull (y: py-5..py+5 = 11px tall!)
+            // Needle nosecone facing right (x: ox+14..ox+18)
+            b.FillRect(ox + 14, py - 1, 5, 3, EgaColorIndex.BrightWhite);
+            b.DrawRect(ox + 14, py - 1, 5, 3, EgaColorIndex.Black);
             b.SetPixel(ox + 18, py, EgaColorIndex.Yellow); // Laser sensor tip
 
-            // Forward Cockpit Canopy (Glass reflection in BrightCyan & BrightWhite)
+            // Forward Cockpit Canopy (BrightCyan & BrightWhite glare)
             b.FillRect(ox + 9, py - 2, 6, 4, EgaColorIndex.BrightCyan);
             b.DrawRect(ox + 9, py - 2, 6, 4, EgaColorIndex.Black);
-            b.DrawHLine(ox + 10, py - 1, 4, EgaColorIndex.BrightWhite); // Glare line
-            b.SetPixel(ox + 11, py, EgaColorIndex.Blue);                // Pilot helmet silhouette
+            b.DrawHLine(ox + 10, py - 1, 4, EgaColorIndex.BrightWhite);
+            b.SetPixel(ox + 11, py, EgaColorIndex.Blue);
 
             // Main Fuselage (Titanium White & Light Gray)
-            b.FillRect(ox + 4, py - 4, 7, 8, EgaColorIndex.LightGray);
-            b.DrawRect(ox + 4, py - 4, 7, 8, EgaColorIndex.Black);
-            b.DrawHLine(ox + 5, py - 3, 5, EgaColorIndex.BrightWhite);
+            b.FillRect(ox + 3, py - 3, 7, 6, EgaColorIndex.LightGray);
+            b.DrawRect(ox + 3, py - 3, 7, 6, EgaColorIndex.Black);
+            b.DrawHLine(ox + 4, py - 2, 5, EgaColorIndex.BrightWhite);
+            b.DrawHLine(ox + 4, py, 6, EgaColorIndex.BrightRed); // Red Squadron stripe
 
-            // Red Squadron Racing Stripe across fuselage
-            b.DrawHLine(ox + 4, py, 6, EgaColorIndex.BrightRed);
+            // Compact Upper & Lower Swept Delta Wings (strictly within py-5..py+5)
+            b.FillRect(ox + 1, py - 5, 6, 3, EgaColorIndex.Blue);
+            b.DrawRect(ox + 1, py - 5, 6, 3, EgaColorIndex.Black);
+            b.DrawHLine(ox + 2, py - 5, 5, EgaColorIndex.BrightBlue);
+            b.FillRect(ox + 7, py - 5, 4, 2, EgaColorIndex.DarkGray);
+            b.SetPixel(ox + 10, py - 5, EgaColorIndex.BrightCyan); // Upper cannon muzzle
 
-            // Upper & Lower Swept Delta Wings (x: ox..ox+8)
-            // Upper Wing
-            b.FillRect(ox + 1, py - 8, 6, 4, EgaColorIndex.Blue);
-            b.DrawRect(ox + 1, py - 8, 6, 4, EgaColorIndex.Black);
-            b.DrawHLine(ox + 2, py - 8, 5, EgaColorIndex.BrightBlue);
-            // Upper Wingtip Laser Cannon Barrel
-            b.FillRect(ox + 7, py - 8, 4, 2, EgaColorIndex.DarkGray);
-            b.SetPixel(ox + 10, py - 8, EgaColorIndex.BrightCyan); // Cannon muzzle
+            b.FillRect(ox + 1, py + 3, 6, 3, EgaColorIndex.Blue);
+            b.DrawRect(ox + 1, py + 3, 6, 3, EgaColorIndex.Black);
+            b.DrawHLine(ox + 2, py + 5, 5, EgaColorIndex.BrightBlue);
+            b.FillRect(ox + 7, py + 4, 4, 2, EgaColorIndex.DarkGray);
+            b.SetPixel(ox + 10, py + 4, EgaColorIndex.BrightCyan); // Lower cannon muzzle
 
-            // Lower Wing
-            b.FillRect(ox + 1, py + 4, 6, 4, EgaColorIndex.Blue);
-            b.DrawRect(ox + 1, py + 4, 6, 4, EgaColorIndex.Black);
-            b.DrawHLine(ox + 2, py + 7, 5, EgaColorIndex.BrightBlue);
-            // Lower Wingtip Laser Cannon Barrel
-            b.FillRect(ox + 7, py + 6, 4, 2, EgaColorIndex.DarkGray);
-            b.SetPixel(ox + 10, py + 6, EgaColorIndex.BrightCyan);
-
-            // 2. Dual Rear Ion Thruster Nozzles (x: ox..ox+3, y: py-3..py+3)
-            b.FillRect(ox, py - 3, 4, 6, EgaColorIndex.DarkGray);
-            b.DrawRect(ox, py - 3, 4, 6, EgaColorIndex.Black);
+            // 2. Rear Ion Thruster Nozzle (x: ox..ox+3, y: py-2..py+2)
+            b.FillRect(ox, py - 2, 4, 4, EgaColorIndex.DarkGray);
+            b.DrawRect(ox, py - 2, 4, 4, EgaColorIndex.Black);
 
             // 3. Engine Exhaust Plumes & Plasma Thrust
             if (thrustLevel == 0)
             {
-                // Idling Ion Glow (Gentle cyan/blue shimmer)
-                b.DrawVLine(ox - 1, py - 2, 4, EgaColorIndex.BrightCyan);
+                b.DrawVLine(ox - 1, py - 1, 3, EgaColorIndex.BrightCyan);
                 b.SetPixel(ox - 2, py, EgaColorIndex.BrightWhite);
             }
             else
             {
-                // Active Flight Thrust (Roaring plasma rocket flame)
                 int flameLen = thrustLevel switch
                 {
-                    1 => 4,
-                    2 => 7,
-                    3 => 10,
-                    _ => 6
+                    1 => 3,
+                    2 => 4,
+                    3 => 5,
+                    _ => 4
                 };
 
-                // Core white-hot flame
-                b.FillRect(ox - flameLen / 2, py - 1, flameLen / 2, 2, EgaColorIndex.BrightWhite);
-                // Yellow mid flame
-                b.FillRect(ox - flameLen, py - 2, flameLen, 4, EgaColorIndex.Yellow);
-                // Red outer shock plume
-                b.DrawHLine(ox - flameLen - 2, py, 2, EgaColorIndex.BrightRed);
-                b.SetPixel(ox - flameLen - 1, py - 1, EgaColorIndex.BrightRed);
-                b.SetPixel(ox - flameLen - 1, py + 1, EgaColorIndex.BrightRed);
-                // Exhaust smoke / ion sparkle
-                b.SetPixel(ox - flameLen - 3, py, EgaColorIndex.BrightCyan);
+                b.FillRect(ox - flameLen, py - 1, flameLen, 3, EgaColorIndex.Yellow);
+                b.FillRect(ox - Math.Max(1, flameLen / 2), py, Math.Max(1, flameLen / 2), 1, EgaColorIndex.BrightWhite);
+                b.SetPixel(ox - flameLen - 1, py, EgaColorIndex.BrightRed);
+                if (ox - flameLen - 2 >= 0)
+                    b.SetPixel(ox - flameLen - 2, py, EgaColorIndex.BrightCyan);
             }
         }, offsetX: -5, offsetY: 0);
 
     private static EgaSprite BakeStarfighterVertical(int subFrame) =>
         EgaSprite.Bake(14, 24, b =>
         {
-            // Starfighter in Vertical Tractor Beam Ascent Mode (14x24)
-            // Nosecone facing up (x: 5..8, y: 1..4)
-            b.FillRect(5, 1, 4, 3, EgaColorIndex.BrightWhite);
-            b.DrawRect(5, 1, 4, 3, EgaColorIndex.Black);
-            b.SetPixel(6, 0, EgaColorIndex.Yellow);
-            b.SetPixel(7, 0, EgaColorIndex.Yellow);
-
-            // Cockpit Canopy (x: 5..8, y: 4..9)
-            b.FillRect(5, 4, 4, 5, EgaColorIndex.BrightCyan);
-            b.DrawRect(5, 4, 4, 5, EgaColorIndex.Black);
-            b.DrawVLine(6, 5, 3, EgaColorIndex.BrightWhite);
-
-            // Main Fuselage (x: 3..10, y: 9..17)
-            b.FillRect(3, 9, 8, 8, EgaColorIndex.LightGray);
-            b.DrawRect(3, 9, 8, 8, EgaColorIndex.Black);
-            b.FillRect(5, 11, 4, 3, EgaColorIndex.BrightRed); // Central insignia
-
-            // Left & Right Swept Wings (x: 0..2 and 11..13)
-            b.FillRect(0, 11, 3, 6, EgaColorIndex.Blue);
-            b.DrawRect(0, 11, 3, 6, EgaColorIndex.Black);
-            b.FillRect(11, 11, 3, 6, EgaColorIndex.Blue);
-            b.DrawRect(11, 11, 3, 6, EgaColorIndex.Black);
-
-            // Rear Engines & Downward Thrust Plume (x: 4..9, y: 17..23)
-            b.FillRect(4, 17, 6, 2, EgaColorIndex.DarkGray);
-            b.DrawRect(4, 17, 6, 2, EgaColorIndex.Black);
-
-            int flameY = 19;
+            // Compact 1-cell-tall Starfighter Vertical Mode (y: 4..16)
+            b.FillRect(5, 4, 4, 3, EgaColorIndex.BrightWhite);
+            b.DrawRect(5, 4, 4, 3, EgaColorIndex.Black);
+            b.FillRect(5, 7, 4, 3, EgaColorIndex.BrightCyan);
+            b.DrawRect(5, 7, 4, 3, EgaColorIndex.Black);
+            b.FillRect(3, 9, 8, 5, EgaColorIndex.LightGray);
+            b.DrawRect(3, 9, 8, 5, EgaColorIndex.Black);
+            b.FillRect(5, 10, 4, 2, EgaColorIndex.BrightRed);
+            b.FillRect(0, 10, 3, 4, EgaColorIndex.Blue);
+            b.DrawRect(0, 10, 3, 4, EgaColorIndex.Black);
+            b.FillRect(11, 10, 3, 4, EgaColorIndex.Blue);
+            b.DrawRect(11, 10, 3, 4, EgaColorIndex.Black);
             EgaColorIndex flameCol = (subFrame == 0) ? EgaColorIndex.Yellow : EgaColorIndex.BrightWhite;
-            b.FillRect(5, flameY, 4, 3, flameCol);
-            b.DrawVLine(6, flameY + 2, 2, EgaColorIndex.BrightRed);
-            b.DrawVLine(7, flameY + 2, 2, EgaColorIndex.BrightRed);
+            b.FillRect(5, 14, 4, 2, flameCol);
+            b.SetPixel(6, 16, EgaColorIndex.BrightRed);
+            b.SetPixel(7, 16, EgaColorIndex.BrightRed);
         });
 
     // =========================================================================

@@ -25,5 +25,9 @@ public enum AudioEvent : int
     MonsterDieHoverDrone = 1 << 10,   // 1024: Hover drone / giant hornet / jellyfish
     MonsterDieCeilingTurret = 1 << 11, // 2048: Ceiling turret / canopy spider / barnacle
     MonsterDieMechaHound = 1 << 12,   // 4096: Mecha-hound / timber wolf / electric eel
-    MonsterDieHeavyGuard = 1 << 13    // 8192: Heavy guard / grizzly bear / megalodon
+    MonsterDieHeavyGuard = 1 << 13,   // 8192: Heavy guard / grizzly bear / megalodon
+
+    // Stage Boss audio events
+    BossAppear = 1 << 14,             // 16384: Dramatic boss entrance alarm/roar
+    BossDefeated = 1 << 15            // 32768: Epic stage-clear boss destruction fanfare
 }

@@ -1,0 +1,258 @@
+using System;
+using JumpRunShoot.Engine.Physics;
+using JumpRunShoot.Engine.World;
+
+namespace JumpRunShoot.Engine.Entities;
+
+/// <summary>
+/// Giant stage-end Boss Monster blocking rightward progression until defeated.
+/// Grounded bosses (Duke Mecha-Robot, Forest Dragon) patrol the flat arena floor;
+/// zero-gravity bosses (Underwater Leviathan Whale, Space Mothership Dreadnought)
+/// glide in open water/space while firing periodic multi-directional volleys.
+/// </summary>
+public sealed class BossEntity
+{
+    public const int BaseHealth = 50;
+    public const int HealthPerStageStep = 15;
+
+    public bool IsActive;
+    public int Stage = 1;
+    public int ArenaStartChunk;
+    public float ArenaLeftX;
+    public float ArenaRightX;
+    public float MaxCameraX;
+    public float RightBarrierX;
+    public float FloorY;
+
+    public Vector2f Position;
+    public Vector2f Velocity;
+    public float Width = 72.0f;
+    public float Height = 72.0f;
+    public bool IsFloating;
+    public int Health;
+    public int MaxHealth;
+    public float AnimTimer;
+    public float HitFlashTimer;
+    public float ShootCooldown;
+    public float TelegraphTimer;
+    public int VolleyCounter;
+    public bool IsEngagedOnScreen;
+
+    public AABB BoundingBox => new(Position.X, Position.Y, Width, Height);
+
+    public static int CalculateMaxHealth(int stage) => BaseHealth + Math.Max(0, stage - 1) * HealthPerStageStep;
+
+    public void Reset()
+    {
+        IsActive = false;
+        Stage = 1;
+        ArenaStartChunk = 0;
+        ArenaLeftX = 0f;
+        ArenaRightX = 0f;
+        MaxCameraX = 0f;
+        RightBarrierX = 0f;
+        FloorY = 0f;
+        Position = Vector2f.Zero;
+        Velocity = Vector2f.Zero;
+        Health = 0;
+        MaxHealth = BaseHealth;
+        AnimTimer = 0f;
+        HitFlashTimer = 0f;
+        ShootCooldown = 1.5f;
+        TelegraphTimer = 0f;
+        VolleyCounter = 0;
+        IsEngagedOnScreen = false;
+    }
+
+    public void Spawn(int stage, int arenaStartChunk, float spriteWidth, float spriteHeight, bool isFloating)
+    {
+        int ts = PhysicsConstants.TileSize;
+        int chunkPx = TileChunk.ChunkWidth * ts; // 256px
+
+        IsActive = true;
+        Stage = Math.Max(1, stage);
+        ArenaStartChunk = arenaStartChunk;
+        ArenaLeftX = arenaStartChunk * chunkPx;
+        ArenaRightX = (arenaStartChunk + WorldGenerator.BossArenaChunkCount) * chunkPx;
+
+        // Frame the 320px viewport squarely inside the completely flat FloorRow=28 zone (cols 5..26 -> +80..+432px):
+        // Left side remains completely open for retreating to gather lives/powerups;
+        // rightward scrolling & movement stop at the boss barrier until defeated.
+        MaxCameraX = ArenaLeftX + 104.0f;
+        RightBarrierX = MaxCameraX + 312.0f; // Visible energy barrier right inside the right edge of the arena view
+        FloorY = TileChunk.FloorRow * ts;
+
+        Width = spriteWidth;
+        Height = spriteHeight;
+        IsFloating = isFloating;
+
+        MaxHealth = CalculateMaxHealth(Stage);
+        Health = MaxHealth;
+        AnimTimer = 0f;
+        HitFlashTimer = 0f;
+        ShootCooldown = 1.4f;
+        TelegraphTimer = 0f;
+        VolleyCounter = 0;
+        IsEngagedOnScreen = true;
+
+        float startX = RightBarrierX - Width - 12.0f;
+        float startY = isFloating
+            ? FloorY - 102.0f
+            : FloorY - Height;
+
+        Position = new Vector2f(startX, startY);
+        Velocity = new Vector2f(-24.0f, 0f);
+    }
+
+    public void AdaptToTheme(float spriteWidth, float spriteHeight, bool isFloating)
+    {
+        if (!IsActive) return;
+        Width = spriteWidth;
+        Height = spriteHeight;
+        IsFloating = isFloating;
+        if (!IsFloating)
+        {
+            Position.Y = FloorY - Height;
+        }
+        else
+        {
+            Position.Y = Math.Clamp(Position.Y, FloorY - 150.0f, FloorY - Height - 12.0f);
+        }
+        float maxBossX = RightBarrierX - Width - 6.0f;
+        if (Position.X > maxBossX) Position.X = maxBossX;
+    }
+
+    public void TakeDamage(int damage)
+    {
+        if (!IsActive || damage <= 0) return;
+        Health = Math.Max(0, Health - damage);
+        HitFlashTimer = 0.08f;
+        if (Health <= 0)
+        {
+            IsActive = false;
+        }
+    }
+
+    /// <summary>
+    /// Updates boss patrol/gliding motion and periodic multi-directional attack volleys.
+    /// Returns the number of projectiles spawned into <paramref name="outPositions"/> / <paramref name="outVelocities"/>.
+    /// </summary>
+    public int Update(
+        float dt,
+        Vector2f playerPos,
+        float cameraX,
+        int viewportWidth,
+        Span<Vector2f> outPositions,
+        Span<Vector2f> outVelocities)
+    {
+        if (!IsActive) return 0;
+
+        AnimTimer += dt;
+        if (HitFlashTimer > 0f) HitFlashTimer = MathF.Max(0f, HitFlashTimer - dt);
+
+        // Temporary HP bar & active shooting engage while the boss arena is on/near screen.
+        // If player retreats far left to gather health/powerups, boss pauses firing and hides HUD bar until player returns.
+        IsEngagedOnScreen = (cameraX + viewportWidth >= Position.X - 48.0f) && (cameraX <= RightBarrierX + 32.0f);
+
+        float patrolMinX = MaxCameraX + 168.0f;
+        float patrolMaxX = RightBarrierX - Width - 8.0f;
+        if (patrolMinX > patrolMaxX) patrolMinX = patrolMaxX;
+
+        float stageSpeedBoost = 1.0f + MathF.Min(0.45f, (Stage - 1) * 0.12f);
+
+        if (IsFloating)
+        {
+            // Zero-gravity boss (Whale / Dreadnought): smooth sinusoidal vertical & horizontal glide
+            float midX = (patrolMinX + patrolMaxX) * 0.5f;
+            float ampX = MathF.Max(10.0f, (patrolMaxX - patrolMinX) * 0.5f);
+            float minY = FloorY - 146.0f;
+            float maxY = FloorY - Height - 12.0f;
+            float midY = (minY + maxY) * 0.5f;
+            float ampY = MathF.Max(12.0f, (maxY - minY) * 0.5f);
+
+            Position.X = midX + MathF.Sin(AnimTimer * 0.9f * stageSpeedBoost) * ampX;
+            Position.Y = midY + MathF.Sin(AnimTimer * 1.45f * stageSpeedBoost) * ampY;
+        }
+        else
+        {
+            // Grounded boss (Mecha-Robot / Forest Dragon): steady stomp patrol along flat floor
+            float moveSpeed = 24.0f * stageSpeedBoost;
+            if (MathF.Abs(Velocity.X) < 1.0f) Velocity.X = -moveSpeed;
+            Position.X += Velocity.X * dt;
+            if (Position.X <= patrolMinX)
+            {
+                Position.X = patrolMinX;
+                Velocity.X = moveSpeed;
+            }
+            else if (Position.X >= patrolMaxX)
+            {
+                Position.X = patrolMaxX;
+                Velocity.X = -moveSpeed;
+            }
+            Position.Y = FloorY - Height;
+        }
+
+        if (!IsEngagedOnScreen)
+        {
+            TelegraphTimer = 0f;
+            return 0;
+        }
+
+        // Periodic multi-directional attack cadence
+        if (TelegraphTimer > 0f)
+        {
+            TelegraphTimer -= dt;
+            if (TelegraphTimer <= 0f)
+            {
+                TelegraphTimer = 0f;
+                return EmitMultiDirectionalVolley(playerPos, outPositions, outVelocities);
+            }
+            return 0;
+        }
+
+        ShootCooldown -= dt;
+        if (ShootCooldown <= 0f)
+        {
+            float baseInterval = MathF.Max(1.05f, 1.80f - (Stage - 1) * 0.14f);
+            ShootCooldown = baseInterval;
+            TelegraphTimer = 0.26f;
+        }
+
+        return 0;
+    }
+
+    private int EmitMultiDirectionalVolley(Vector2f playerPos, Span<Vector2f> outPositions, Span<Vector2f> outVelocities)
+    {
+        VolleyCounter++;
+
+        // Origin near boss front/mouth/cannon facing left
+        float muzzleX = Position.X + 4.0f;
+        float muzzleY = Position.Y + Height * 0.44f;
+
+        // Aim center angle toward player (clamped to leftward cone so shots always sweep into the arena)
+        float dx = (playerPos.X + 8.0f) - muzzleX;
+        float dy = (playerPos.Y + 12.0f) - muzzleY;
+        float aimAngle = MathF.Atan2(dy, MathF.Min(-24.0f, dx));
+        // Clamp aim angle within [-50°, +50°] around straight left (PI)
+        float relAngle = aimAngle > 0 ? (aimAngle - MathF.PI) : (aimAngle + MathF.PI);
+        relAngle = Math.Clamp(relAngle, -0.70f, 0.70f);
+        float centerAngle = MathF.PI + relAngle;
+
+        // Alternate between 3-way tight aimed spread and 5-way wide multi-directional fan
+        bool wideFan = (VolleyCounter % 2 == 0);
+        ReadOnlySpan<float> offsets = wideFan
+            ? stackalloc float[] { -0.62f, -0.31f, 0.0f, 0.31f, 0.62f }
+            : stackalloc float[] { -0.38f, 0.0f, 0.38f };
+
+        float speed = 138.0f + MathF.Min(36.0f, (Stage - 1) * 8.0f);
+        int count = Math.Min(offsets.Length, Math.Min(outPositions.Length, outVelocities.Length));
+        for (int i = 0; i < count; i++)
+        {
+            float angle = centerAngle + offsets[i];
+            outPositions[i] = new Vector2f(muzzleX, muzzleY);
+            outVelocities[i] = new Vector2f(MathF.Cos(angle) * speed, MathF.Sin(angle) * speed);
+        }
+
+        return count;
+    }
+}
