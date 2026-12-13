@@ -94,7 +94,61 @@ public sealed class GameEngine
                 }
             }
         }
+        SyncThemeMetamorphosis(triggerTransitionAnimation: false);
         ShowNotification($"THEME: {CurrentTheme.Name.ToUpperInvariant()}", 2.0f, EgaColorIndex.BrightCyan);
+    }
+
+    private void SyncThemeMetamorphosis(bool triggerTransitionAnimation)
+    {
+        if (!CurrentTheme.FullHealthFlightMetamorphosis)
+        {
+            Player.IsButterflyForm = false;
+            Player.IsLowProfile = CurrentTheme.LowProfileGroundPlayer;
+            Player.MetamorphosisTimer = 0.0f;
+            return;
+        }
+
+        bool shouldBeButterfly = Player.Health >= PlayerEntity.MaxHealth;
+        Player.IsLowProfile = CurrentTheme.LowProfileGroundPlayer && !shouldBeButterfly;
+
+        if (shouldBeButterfly != Player.IsButterflyForm)
+        {
+            Player.IsButterflyForm = shouldBeButterfly;
+            Player.IsFlying = shouldBeButterfly || (CheatsEnabled && IsFlightCheatActive);
+
+            if (shouldBeButterfly)
+            {
+                Player.IsCrouching = false;
+                Player.IsClimbing = false;
+                Player.CrouchTimer = 0.0f;
+                Player.CrouchWalkAnimTimer = 0.0f;
+                if (triggerTransitionAnimation)
+                {
+                    Player.MetamorphosisTimer = PlayerEntity.MetamorphosisDuration;
+                    Player.MetamorphosisToButterfly = true;
+                    Player.Velocity.Y = -65.0f;
+                    ShowNotification("METAMORPHOSIS! BUTTERFLY FLIGHT!", 2.5f, EgaColorIndex.BrightGreen);
+                    TriggerAudio(AudioEvent.Pickup);
+                }
+            }
+            else
+            {
+                if (!Player.IsFlying)
+                {
+                    Player.Velocity.Y = 0.0f;
+                }
+                if (triggerTransitionAnimation)
+                {
+                    Player.MetamorphosisTimer = PlayerEntity.MetamorphosisDuration;
+                    Player.MetamorphosisToButterfly = false;
+                    ShowNotification("WINGS FOLDED! CATERPILLAR MODE", 2.2f, EgaColorIndex.Yellow);
+                }
+            }
+        }
+        else
+        {
+            Player.IsFlying = shouldBeButterfly || (CheatsEnabled && IsFlightCheatActive);
+        }
     }
 
     public void CycleTheme()
@@ -240,6 +294,7 @@ public sealed class GameEngine
         Vector2f spawnPos = FindRandomSpawnPosition(CurrentSeed);
         Player.Reset(spawnPos);
         Player.IsFlying = CurrentTheme.ZeroGravity || (CheatsEnabled && IsFlightCheatActive);
+        SyncThemeMetamorphosis(triggerTransitionAnimation: false);
         if (!Player.IsFlying)
         {
             Player.Velocity.Y = 0;
@@ -1058,8 +1113,8 @@ public sealed class GameEngine
             }
         }
 
-        // In non-zero-gravity themes without cheats enabled, flight is strictly prohibited
-        if (!CurrentTheme.ZeroGravity && !CheatsEnabled)
+        // In non-zero-gravity themes without cheats enabled (except full-health Butterfly flight), flight is strictly prohibited
+        if (!CurrentTheme.ZeroGravity && !CurrentTheme.FullHealthFlightMetamorphosis && !CheatsEnabled)
         {
             if (Player.IsFlying)
             {
@@ -1067,6 +1122,8 @@ public sealed class GameEngine
                 Player.Velocity.Y = 0;
             }
         }
+
+        SyncThemeMetamorphosis(triggerTransitionAnimation: true);
 
         if (ActiveNotification.Timer > 0f)
         {
@@ -1098,8 +1155,9 @@ public sealed class GameEngine
             return;
         }
 
-        // 1. Update Player Locomotion & Physics (crouch enabled only in gravity themes)
-        Player.Update(dt, IsDemoMode && AutoPilot.IsActive ? AutoPilot : Input, Grid, allowCrouch: !CurrentTheme.ZeroGravity);
+        // 1. Update Player Locomotion & Physics (crouch enabled only in gravity modes when not flying)
+        Player.Update(dt, IsDemoMode && AutoPilot.IsActive ? AutoPilot : Input, Grid, allowCrouch: !CurrentTheme.ZeroGravity && !Player.IsFlying);
+        SyncThemeMetamorphosis(triggerTransitionAnimation: true);
         if (Player.PendingAudioEvents != AudioEvent.None)
         {
             TriggerAudio(Player.PendingAudioEvents);
@@ -1282,7 +1340,16 @@ public sealed class GameEngine
         {
             if (!Monsters[i].IsActive) continue;
 
-            Monsters[i].Update(dt, Grid, Player.Position, out bool wantsShoot, out var shootPos, out var shootVel, out int shootDmg, isGravityMode: !CurrentTheme.ZeroGravity);
+            Monsters[i].Update(
+                dt,
+                Grid,
+                Player.Position,
+                out bool wantsShoot,
+                out var shootPos,
+                out var shootVel,
+                out int shootDmg,
+                isGravityMode: !CurrentTheme.ZeroGravity && !Player.IsFlying,
+                heavyGuardMeleeOnly: CurrentTheme.HeavyGuardMeleeOnly);
             if (wantsShoot)
             {
                 SpawnProjectile(shootPos, shootVel, shootDmg, fromPlayer: false);
@@ -1316,6 +1383,9 @@ public sealed class GameEngine
                 }
             }
         }
+
+        // Sync metamorphosis immediately after combat/pickup health changes (e.g., damage 8->7 or MedKit heal 7->8)
+        SyncThemeMetamorphosis(triggerTransitionAnimation: true);
     }
 
     public const float MagnetPullRadius = 104.0f;
@@ -1326,6 +1396,7 @@ public sealed class GameEngine
         2 => "SONIC TORPEDO! PIERCES ALL FOES",
         3 => "PIERCING PLASMA! CUTS THROUGH FOES",
         4 => "PIERCING ICICLES! SHATTERS ALL FOES",
+        5 => "PIERCING THORN-LEAF! CUTS ALL BUGS",
         _ => "PIERCING LASER! CUTS THROUGH FOES"
     };
 

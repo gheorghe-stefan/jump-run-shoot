@@ -392,7 +392,7 @@ public class DefaultThemeRenderingTests
     [Fact]
     public void AllRegisteredThemes_HaveStandardizedSpriteDimensionsAndRenderCleanly()
     {
-        Assert.Equal(5, ThemeRegistry.AllThemes.Length);
+        Assert.Equal(6, ThemeRegistry.AllThemes.Length);
 
         foreach (var theme in ThemeRegistry.AllThemes)
         {
@@ -412,8 +412,9 @@ public class DefaultThemeRenderingTests
             Assert.Equal(16, assets.LadderTile.Width);
             Assert.Equal(16, assets.CrateTile.Width);
 
-            // Standard 24x24 player action sprites
-            Assert.Equal(24, assets.PlayerIdle.Width);
+            // Standard 24x24 player action sprites (32x24 for 2-cell-long Caterpillar in Nature Garden)
+            int expectedPlayerW = assets.LowProfileGroundPlayer ? 32 : 24;
+            Assert.Equal(expectedPlayerW, assets.PlayerIdle.Width);
             Assert.Equal(24, assets.PlayerIdle.Height);
             Assert.Equal(4, assets.PlayerWalk.Length);
             Assert.Equal(2, assets.PlayerClimb.Length);
@@ -493,6 +494,7 @@ public class DefaultThemeRenderingTests
             ("underwater", 44),
             ("space", 44),
             ("polar", 58),
+            ("nature", 54),
         };
         foreach (var (themeFolder, expectedCount) in expectedCounts)
         {

@@ -90,15 +90,100 @@ public static class GameRenderer
             fb.DrawSparkle(cx - ox, cy - oy, EgaColorIndex.Yellow);
         }
 
+        bool flipX = player.Facing == Direction.Left;
+
+        // Nature Garden Metamorphosis animation (Caterpillar <-> Chrysalis <-> 4-color Butterfly!)
+        if (player.MetamorphosisTimer > 0.0f && assets.PlayerMetamorphosis is { Length: >= 2 })
+        {
+            float progress = 1.0f - (player.MetamorphosisTimer / PlayerEntity.MetamorphosisDuration);
+            int cx = screenX + 7;
+            int cy = screenY + 12;
+
+            EgaSprite morphSprite;
+            if (player.MetamorphosisToButterfly)
+            {
+                if (progress < 0.35f)
+                {
+                    morphSprite = assets.PlayerMetamorphosis[0]; // Glowing chrysalis
+                }
+                else if (progress < 0.72f)
+                {
+                    morphSprite = assets.PlayerMetamorphosis[1]; // Cracking cocoon + colored wings bursting out
+                }
+                else if (assets.PlayerButterfly is { Length: >= 2 })
+                {
+                    int bFrame = Math.Abs((int)(player.AnimTimer * 18)) % assets.PlayerButterfly.Length;
+                    morphSprite = assets.PlayerButterfly[bFrame];
+                }
+                else
+                {
+                    morphSprite = assets.PlayerMetamorphosis[1];
+                }
+            }
+            else
+            {
+                if (progress < 0.35f)
+                {
+                    morphSprite = assets.PlayerMetamorphosis[1]; // Wings folding back in
+                }
+                else if (progress < 0.72f)
+                {
+                    morphSprite = assets.PlayerMetamorphosis[0]; // Shrinking chrysalis
+                }
+                else
+                {
+                    morphSprite = assets.PlayerIdle; // Caterpillar drops back to gravity
+                }
+            }
+
+            fb.DrawSprite(morphSprite, screenX, screenY, flipX);
+
+            // Radiant 4-color EGA metamorphosis sparkle burst (Green, Red, BrightBlue, Yellow/Orange)
+            int burstR = player.MetamorphosisToButterfly
+                ? 4 + (int)(progress * 14.0f)
+                : 16 - (int)(progress * 12.0f);
+            float spin = progress * 8.0f;
+            EgaColorIndex[] colors = { EgaColorIndex.BrightGreen, EgaColorIndex.BrightRed, EgaColorIndex.BrightBlue, EgaColorIndex.Yellow };
+            for (int k = 0; k < 4; k++)
+            {
+                float a = spin + k * (MathF.PI * 0.5f);
+                int sx = cx + (int)MathF.Round(MathF.Cos(a) * burstR);
+                int sy = cy + (int)MathF.Round(MathF.Sin(a) * burstR);
+                fb.DrawSparkle(sx, sy, colors[k]);
+            }
+            return;
+        }
+
+        // Full-Health Butterfly Form (Nature Garden: vibrant 4-color flapping butterfly!)
+        if (player.IsButterflyForm && assets.PlayerButterfly is { Length: >= 2 })
+        {
+            bool moving = MathF.Abs(player.Velocity.X) > 5.0f || MathF.Abs(player.Velocity.Y) > 5.0f;
+            int flapCadence = moving ? 14 : 9;
+            int flapFrame = Math.Abs((int)(player.AnimTimer * flapCadence)) % assets.PlayerButterfly.Length;
+            int flutterBobY = (int)MathF.Round(MathF.Sin(player.AnimTimer * 8.0f) * 1.2f);
+            fb.DrawSprite(assets.PlayerButterfly[flapFrame], screenX, screenY + flutterBobY, flipX);
+
+            if (player.HasInvulnerabilityPowerup)
+            {
+                int playerCx = screenX + 7;
+                int playerCy = screenY + 10;
+                bool pulse = ((int)(player.InvulnerabilityPowerupTimer * 8) % 2 == 0);
+                int auraR = 14 + (int)(MathF.Sin(player.AnimTimer * 12.0f) * 2.0f);
+                fb.DrawCircle(playerCx, playerCy, auraR, pulse ? EgaColorIndex.BrightRed : EgaColorIndex.Yellow);
+                fb.DrawSparkle(playerCx - auraR, playerCy, EgaColorIndex.BrightWhite);
+                fb.DrawSparkle(playerCx + auraR, playerCy, EgaColorIndex.BrightWhite);
+            }
+            return;
+        }
+
         if (player.State == PlayerState.Climbing)
         {
-            // Only advance climbing paw animation while moving up/down on the ladder
+            // Only advance climbing paw/segment animation while moving up/down on the ladder
             int climbFrame = Math.Abs((int)(player.ClimbAnimTimer * 8)) % assets.PlayerClimb.Length;
             fb.DrawSprite(assets.PlayerClimb[climbFrame], screenX, screenY);
             return;
         }
 
-        bool flipX = player.Facing == Direction.Left;
         EgaSprite sprite;
 
         if (player.IsCrouching && assets.PlayerCrouch is { Length: >= 2 })
@@ -637,7 +722,7 @@ public static class GameRenderer
 
         string cheatStatus = "";
         if (player.IsGodMode) cheatStatus += "G";
-        if (player.IsFlying && !assets.ZeroGravity) cheatStatus += "F";
+        if (player.IsFlying && !assets.ZeroGravity && !player.IsButterflyForm) cheatStatus += "F";
         if (player.IsNoClip) cheatStatus += "N";
         if (!string.IsNullOrEmpty(cheatStatus))
         {

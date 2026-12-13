@@ -8,7 +8,8 @@ public static class ThemeRegistry
         new ForestHunterTheme(),
         new UnderwaterTheme(),
         new SpaceInvadersTheme(),
-        new PolarAdventureTheme()
+        new PolarAdventureTheme(),
+        new NatureGardenTheme()
     };
 
     /// <summary>
@@ -20,7 +21,8 @@ public static class ThemeRegistry
         "forest",
         "ocean",
         "space",
-        "polar"
+        "polar",
+        "nature"
     };
 
     public static string GetSlug(int themeIndex)

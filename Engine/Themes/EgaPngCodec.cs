@@ -20,10 +20,34 @@ public static class EgaPngCodec
     /// Loads a full <see cref="ThemeAssetPack"/> from standard .png files in wwwroot/themes/{themeId}/.
     /// Checks local disk first (for live editing/tests), falling back to embedded assembly resources (for WASM).
     /// </summary>
-    public static ThemeAssetPack LoadThemePack(string themeId, string displayName, bool zeroGravity = false)
+    public static ThemeAssetPack LoadThemePack(
+        string themeId,
+        string displayName,
+        bool zeroGravity = false,
+        bool fullHealthFlightMetamorphosis = false,
+        bool heavyGuardMeleeOnly = false,
+        bool lowProfileGroundPlayer = false,
+        int playerOffsetX = -5)
     {
         EgaSprite Load(string fileName, int offsetX = 0, int offsetY = 0)
             => LoadThemeSprite(themeId, fileName, offsetX, offsetY);
+
+        EgaSprite[]? LoadOptionalFrameSequence(string prefix, int count, int offsetX = -5)
+        {
+            try
+            {
+                var frames = new EgaSprite[count];
+                for (int i = 0; i < count; i++)
+                {
+                    frames[i] = LoadThemeSprite(themeId, $"{prefix}_{i}.png", offsetX);
+                }
+                return frames;
+            }
+            catch
+            {
+                return null;
+            }
+        }
 
         EgaSprite LoadOptional(string fileName, Func<EgaSprite> fallback)
         {
@@ -99,6 +123,9 @@ public static class EgaPngCodec
         {
             Name = displayName,
             ZeroGravity = zeroGravity,
+            FullHealthFlightMetamorphosis = fullHealthFlightMetamorphosis,
+            HeavyGuardMeleeOnly = heavyGuardMeleeOnly,
+            LowProfileGroundPlayer = lowProfileGroundPlayer,
 
             // 1. 3-Layer Parallax Background Images
             BackgroundFar  = Load("bg_far.png"),
@@ -117,23 +144,25 @@ public static class EgaPngCodec
             LadderTile = Load("tile_ladder.png"),
             CrateTile  = Load("tile_crate.png"),
 
-            // 3. Player Sprites (24x24 with OffsetX = -5, Climb 14x24)
-            PlayerIdle = Load("player_idle.png", offsetX: -5),
+            // 3. Player Sprites (24x24 with OffsetX = -5, or 32x24 Caterpillar with OffsetX = -9; Climb 14x24)
+            PlayerIdle = Load("player_idle.png", offsetX: playerOffsetX),
             PlayerWalk = new[]
             {
-                Load("player_walk_0.png", offsetX: -5),
-                Load("player_walk_1.png", offsetX: -5),
-                Load("player_walk_2.png", offsetX: -5),
-                Load("player_walk_3.png", offsetX: -5)
+                Load("player_walk_0.png", offsetX: playerOffsetX),
+                Load("player_walk_1.png", offsetX: playerOffsetX),
+                Load("player_walk_2.png", offsetX: playerOffsetX),
+                Load("player_walk_3.png", offsetX: playerOffsetX)
             },
-            PlayerJump = Load("player_jump.png", offsetX: -5),
+            PlayerJump = Load("player_jump.png", offsetX: playerOffsetX),
             PlayerClimb = new[]
             {
                 Load("player_climb_0.png"),
                 Load("player_climb_1.png")
             },
-            PlayerShoot = LoadNullableOptional("player_shoot.png", () => null, offsetX: -5),
-            PlayerCrouch = LoadOptionalCrouchFrames(offsetX: -5),
+            PlayerShoot = LoadNullableOptional("player_shoot.png", () => null, offsetX: playerOffsetX),
+            PlayerCrouch = LoadOptionalCrouchFrames(offsetX: playerOffsetX),
+            PlayerButterfly = LoadOptionalFrameSequence("player_butterfly", 4, offsetX: -5),
+            PlayerMetamorphosis = LoadOptionalFrameSequence("player_morph", 2, offsetX: -5),
 
             // 4. Monsters 1..5 (2 or 4 animation frames each)
             PatrolDroid   = LoadMonsterFrames(1),

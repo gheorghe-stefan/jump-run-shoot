@@ -15,6 +15,7 @@ public class LaunchParametersTests
         Assert.Equal("ocean", ThemeRegistry.GetSlug(2));
         Assert.Equal("space", ThemeRegistry.GetSlug(3));
         Assert.Equal("polar", ThemeRegistry.GetSlug(4));
+        Assert.Equal("nature", ThemeRegistry.GetSlug(5));
         Assert.Equal("duke", ThemeRegistry.GetSlug(-1));
         Assert.Equal("duke", ThemeRegistry.GetSlug(999));
     }
@@ -31,6 +32,9 @@ public class LaunchParametersTests
     [InlineData("polar", 4)]
     [InlineData("  POLAR  ", 4)]
     [InlineData("Polar Adventure", 4)]
+    [InlineData("nature", 5)]
+    [InlineData("NATURE", 5)]
+    [InlineData("Nature Garden", 5)]
     public void ThemeRegistry_TryResolveThemeIndex_MatchesKeywordsCaseInsensitively(string input, int expectedIndex)
     {
         Assert.True(ThemeRegistry.TryResolveThemeIndex(input, out int resolved));

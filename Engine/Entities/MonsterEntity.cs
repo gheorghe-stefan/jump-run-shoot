@@ -137,7 +137,7 @@ public sealed class MonsterEntity
         }
     }
 
-    public void Update(float dt, ITileMap grid, Vector2f playerPos, out bool wantsShoot, out Vector2f shootPos, out Vector2f shootVel, out int shootDamage, bool isGravityMode = true)
+    public void Update(float dt, ITileMap grid, Vector2f playerPos, out bool wantsShoot, out Vector2f shootPos, out Vector2f shootVel, out int shootDamage, bool isGravityMode = true, bool heavyGuardMeleeOnly = false)
     {
         wantsShoot = false;
         shootPos = Vector2f.Zero;
@@ -187,7 +187,7 @@ public sealed class MonsterEntity
                 float baseSpeed = Type switch
                 {
                     MonsterType.MechaHound => IsAlerted ? 125.0f : 70.0f,
-                    MonsterType.HeavyGuard => 22.0f,
+                    MonsterType.HeavyGuard => heavyGuardMeleeOnly ? (IsAlerted ? 58.0f : 34.0f) : 22.0f,
                     _ => 35.0f
                 };
 
@@ -196,6 +196,48 @@ public sealed class MonsterEntity
                     Facing = Facing == Direction.Right ? Direction.Left : Direction.Right;
                     TurnCooldown = 0.25f;
                     Velocity.X = Facing == Direction.Right ? baseSpeed : -baseSpeed;
+                }
+
+                // Melee-only HeavyGuard (Nature Stag Beetle): charges aggressively at player with snapping claws instead of shooting!
+                if (Type == MonsterType.HeavyGuard && heavyGuardMeleeOnly)
+                {
+                    float dx = playerPos.X - Position.X;
+                    float dy = MathF.Abs(playerPos.Y - Position.Y);
+                    if (MathF.Abs(dx) < 180.0f && dy < 56.0f)
+                    {
+                        IsAlerted = true;
+                        Direction desiredFacing = dx >= 0 ? Direction.Right : Direction.Left;
+                        if (desiredFacing != Facing && TurnCooldown <= 0f && MathF.Abs(dx) > 6.0f)
+                        {
+                            // Verify turning toward player won't immediately walk into a wall or off a ledge
+                            float desiredCheckX = desiredFacing == Direction.Right ? Position.X + Width + 2.0f : Position.X - 2.0f;
+                            int desiredCheckCol = (int)MathF.Floor(desiredCheckX / ts);
+                            TileType desiredGround = grid.GetTile(desiredCheckCol, footRow);
+                            bool desiredBlocked = desiredGround is TileType.Empty or TileType.Hazard or TileType.Ladder;
+                            if (!desiredBlocked)
+                            {
+                                for (int r = topRow; r <= bottomRow; r++)
+                                {
+                                    if (grid.GetTile(desiredCheckCol, r) is TileType.Solid or TileType.Border or TileType.Crate)
+                                    {
+                                        desiredBlocked = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (!desiredBlocked)
+                            {
+                                Facing = desiredFacing;
+                                TurnCooldown = 0.20f;
+                            }
+                        }
+                        Velocity.X = Facing == Direction.Right ? 58.0f : -58.0f;
+                        AnimTimer += dt * 0.6f; // Faster claw-snapping cadence while charging
+                    }
+                    else if (IsAlerted)
+                    {
+                        Velocity.X = Facing == Direction.Right ? 58.0f : -58.0f;
+                    }
                 }
 
                 // MechaHound alert / vision trigger: if player is ahead on the same plane, alert and sprint
@@ -251,8 +293,8 @@ public sealed class MonsterEntity
                     Position.X = nextGroundX;
                 }
 
-                // Heavy guard periodic shooting
-                if (Type == MonsterType.HeavyGuard)
+                // Heavy guard periodic shooting (disabled for melee-only Stag Beetle in Nature theme!)
+                if (Type == MonsterType.HeavyGuard && !heavyGuardMeleeOnly)
                 {
                     ActionTimer -= dt;
                     if (ActionTimer <= 0)

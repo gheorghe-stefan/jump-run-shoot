@@ -16,7 +16,7 @@ window.gameInterop = {
         if (name.includes("underwater") || name.includes("ocean")) {
             return "audio/bgm_underwater.wav";
         }
-        if (name.includes("forest") || name.includes("hunter")) {
+        if (name.includes("forest") || name.includes("hunter") || name.includes("nature")) {
             return "audio/bgm_forest.wav";
         }
         if (name.includes("space") || name.includes("invader")) {

@@ -10,6 +10,9 @@ public interface IGameTheme
     string BgmTrack => "audio/bgm_duke.wav";
     ThemeAssetPack Assets { get; }
     bool ZeroGravity => false;
+    bool FullHealthFlightMetamorphosis => false;
+    bool HeavyGuardMeleeOnly => false;
+    bool LowProfileGroundPlayer => false;
     void DrawBackground(FrameBuffer fb, Camera2D camera);
     void DrawTile(FrameBuffer fb, TileType type, int screenX, int screenY, int col, int row);
     void DrawPlayer(FrameBuffer fb, PlayerEntity player, int screenX, int screenY);
@@ -31,10 +34,14 @@ public abstract class SpriteThemeBase : IGameTheme
     public string Name => Assets.Name;
     public virtual string BgmTrack => Assets.Name.Contains("Underwater", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_underwater.wav" :
                                       Assets.Name.Contains("Forest", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_forest.wav" :
+                                      Assets.Name.Contains("Nature", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_forest.wav" :
                                       Assets.Name.Contains("Space", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_space.wav" :
                                       Assets.Name.Contains("Polar", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_polar.wav" :
                                       "audio/bgm_duke.wav";
     public virtual bool ZeroGravity => Assets.ZeroGravity;
+    public virtual bool FullHealthFlightMetamorphosis => Assets.FullHealthFlightMetamorphosis;
+    public virtual bool HeavyGuardMeleeOnly => Assets.HeavyGuardMeleeOnly;
+    public virtual bool LowProfileGroundPlayer => Assets.LowProfileGroundPlayer;
 
     public void DrawBackground(FrameBuffer fb, Camera2D camera) =>
         GameRenderer.DrawBackground(fb, Assets, camera);
