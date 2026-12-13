@@ -34,7 +34,7 @@ public abstract class SpriteThemeBase : IGameTheme
     public string Name => Assets.Name;
     public virtual string BgmTrack => Assets.Name.Contains("Underwater", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_underwater.wav" :
                                       Assets.Name.Contains("Forest", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_forest.wav" :
-                                      Assets.Name.Contains("Nature", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_forest.wav" :
+                                      Assets.Name.Contains("Nature", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_nature.wav" :
                                       Assets.Name.Contains("Space", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_space.wav" :
                                       Assets.Name.Contains("Polar", System.StringComparison.OrdinalIgnoreCase) ? "audio/bgm_polar.wav" :
                                       "audio/bgm_duke.wav";

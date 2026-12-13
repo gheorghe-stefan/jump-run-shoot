@@ -12,7 +12,7 @@ namespace JumpRunShoot.Engine.Themes;
 public sealed class NatureGardenTheme : SpriteThemeBase
 {
     public const string ThemeIdentifier = "nature";
-    public override string BgmTrack => "audio/bgm_forest.wav";
+    public override string BgmTrack => "audio/bgm_nature.wav";
 
     private static readonly Lazy<ThemeAssetPack> _assets = new(LoadAssets);
     public override ThemeAssetPack Assets => _assets.Value;

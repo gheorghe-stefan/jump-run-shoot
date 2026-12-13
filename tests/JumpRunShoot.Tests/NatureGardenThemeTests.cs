@@ -251,4 +251,37 @@ public class NatureGardenThemeTests
         Assert.True(jumpMidTop <= jumpRightTop - 2, $"Jump arch middle (y={jumpMidTop}) should bend higher than front end (y={jumpRightTop})");
         Assert.True(jumpMidTop <= idleMidTop - 3, $"Jump arch middle (y={jumpMidTop}) should peak noticeably higher than flat idle middle (y={idleMidTop})");
     }
+
+    [Fact]
+    public void NatureGarden_HasDedicatedSeamlessLoopingBgmWavOnDisk()
+    {
+        var theme = new NatureGardenTheme();
+        Assert.Equal("audio/bgm_nature.wav", theme.BgmTrack);
+
+        string repoRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", ".."));
+        string wavPath = System.IO.Path.Combine(repoRoot, "wwwroot", "audio", "bgm_nature.wav");
+        Assert.True(System.IO.File.Exists(wavPath), $"Expected Nature BGM track at {wavPath}");
+
+        byte[] bytes = System.IO.File.ReadAllBytes(wavPath);
+        Assert.True(bytes.Length > 44);
+        Assert.Equal((byte)'R', bytes[0]);
+        Assert.Equal((byte)'I', bytes[1]);
+        Assert.Equal((byte)'F', bytes[2]);
+        Assert.Equal((byte)'F', bytes[3]);
+
+        short channels = BitConverter.ToInt16(bytes, 22);
+        int sampleRate = BitConverter.ToInt32(bytes, 24);
+        short bitsPerSample = BitConverter.ToInt16(bytes, 34);
+        Assert.Equal(2, channels);
+        Assert.Equal(44100, sampleRate);
+        Assert.Equal(16, bitsPerSample);
+
+        // Verify seamless loop seam: first stereo frame vs last stereo frame have near-zero amplitude jump
+        short firstL = BitConverter.ToInt16(bytes, 44);
+        short firstR = BitConverter.ToInt16(bytes, 46);
+        short lastL = BitConverter.ToInt16(bytes, bytes.Length - 4);
+        short lastR = BitConverter.ToInt16(bytes, bytes.Length - 2);
+        Assert.True(Math.Abs(firstL - lastL) <= 32, $"Loop seam left channel click detected: first={firstL}, last={lastL}");
+        Assert.True(Math.Abs(firstR - lastR) <= 32, $"Loop seam right channel click detected: first={firstR}, last={lastR}");
+    }
 }
