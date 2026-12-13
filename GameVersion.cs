@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.7.33";
-    public const string BuildTag = "New Nature Garden theme: 1x2 Caterpillar shooting leaves, full-health 4-color flying Butterfly with metamorphosis animation, garden bugs, bird, and melee Stag Beetle";
+    public const string Version = "0.7.34";
+    public const string BuildTag = "Nature polish: 2-wide caterpillar bridges 1-cell box gaps, Λ-arch jump pose, tidier caterpillar size & smoother garden art";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

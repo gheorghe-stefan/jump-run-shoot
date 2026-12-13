@@ -19,8 +19,10 @@ public sealed class PlayerEntity
     public static readonly Vector2f BoxOffset = new(2.0f, 2.0f);
     public const float CrouchBoxHeight = 9.0f;
     public const float CrouchBoxOffsetY = 15.0f; // Feet stay at Position.Y + 24; head sits at platformTop - 9 (ducks under 2x1 bear shots at -14..-10 and fits 1-cell 16px tunnels!)
-    public const float LowProfileBoxHeight = 12.0f;
-    public const float LowProfileBoxOffsetY = 12.0f; // 1-cell-high grounded Caterpillar hitbox (feet stay at Position.Y + 24)
+    public const float LowProfileBoxWidth = 22.0f;   // Strictly > 16px (1 tile) so 2-wide Caterpillar bridges 1-cell gaps between boxes!
+    public const float LowProfileBoxOffsetX = -3.0f; // Centered at Position.X + 8 (same axis as standard BoxOffset.X=2, BoxWidth=12)
+    public const float LowProfileBoxHeight = 10.0f;
+    public const float LowProfileBoxOffsetY = 14.0f; // Tidier 1-cell-high grounded Caterpillar hitbox (feet stay at Position.Y + 24)
     public const float CrouchTransitionDuration = 0.12f;
     public const float ShootAnimDuration = 0.16f;
     public const float MetamorphosisDuration = 0.65f;
@@ -59,15 +61,19 @@ public sealed class PlayerEntity
     public float DropThroughTimer = 0.0f;
     public AudioEvent PendingAudioEvents = AudioEvent.None;
 
+    public bool UsesWideCaterpillarBox => IsLowProfile && !IsFlying && !IsClimbing;
+
     public AABB BoundingBox
     {
         get
         {
+            float w = UsesWideCaterpillarBox ? LowProfileBoxWidth : BoxWidth;
+            float ox = UsesWideCaterpillarBox ? LowProfileBoxOffsetX : BoxOffset.X;
             if (IsCrouching)
-                return new(Position.X + BoxOffset.X, Position.Y + CrouchBoxOffsetY, BoxWidth, CrouchBoxHeight);
-            if (IsLowProfile && !IsFlying && !IsClimbing)
-                return new(Position.X + BoxOffset.X, Position.Y + LowProfileBoxOffsetY, BoxWidth, LowProfileBoxHeight);
-            return new(Position.X + BoxOffset.X, Position.Y + BoxOffset.Y, BoxWidth, BoxHeight);
+                return new(Position.X + ox, Position.Y + CrouchBoxOffsetY, w, CrouchBoxHeight);
+            if (UsesWideCaterpillarBox)
+                return new(Position.X + ox, Position.Y + LowProfileBoxOffsetY, w, LowProfileBoxHeight);
+            return new(Position.X + ox, Position.Y + BoxOffset.Y, w, BoxHeight);
         }
     }
 
@@ -116,10 +122,14 @@ public sealed class PlayerEntity
         {
             PendingShoot = false;
             ShootAnimTimer = ShootAnimDuration;
-            float bulletX = Facing == Direction.Right ? Position.X + BoxWidth + 2.0f : Position.X - 6.0f;
+            float activeW = UsesWideCaterpillarBox ? LowProfileBoxWidth : BoxWidth;
+            float activeOx = UsesWideCaterpillarBox ? LowProfileBoxOffsetX : BoxOffset.X;
+            float bulletX = Facing == Direction.Right
+                ? Position.X + activeOx + activeW + 1.0f
+                : Position.X + activeOx - 7.0f;
             float bulletY = IsCrouching
                 ? Position.Y + 17.0f
-                : (IsLowProfile && !IsFlying && !IsClimbing ? Position.Y + 15.0f : Position.Y + 10.0f);
+                : (UsesWideCaterpillarBox ? Position.Y + 16.0f : Position.Y + 10.0f);
             spawnPos = new Vector2f(bulletX, bulletY);
             float speed = PhysicsConstants.ProjectileSpeed;
             vel = new Vector2f(Facing == Direction.Right ? speed : -speed, 0);
@@ -137,11 +147,13 @@ public sealed class PlayerEntity
     {
         if (IsNoClip) return true;
         int ts = PhysicsConstants.TileSize;
-        float standingTopY = (IsLowProfile && !IsFlying && !IsClimbing)
+        float w = UsesWideCaterpillarBox ? LowProfileBoxWidth : BoxWidth;
+        float ox = UsesWideCaterpillarBox ? LowProfileBoxOffsetX : BoxOffset.X;
+        float standingTopY = UsesWideCaterpillarBox
             ? Position.Y + LowProfileBoxOffsetY
             : Position.Y + BoxOffset.Y;
-        int minCol = (int)MathF.Floor((Position.X + BoxOffset.X + 0.01f) / ts);
-        int maxCol = (int)MathF.Floor((Position.X + BoxOffset.X + BoxWidth - 0.01f) / ts);
+        int minCol = (int)MathF.Floor((Position.X + ox + 0.01f) / ts);
+        int maxCol = (int)MathF.Floor((Position.X + ox + w - 0.01f) / ts);
         int minRow = (int)MathF.Floor((standingTopY + 0.01f) / ts);
         int maxRow = (int)MathF.Floor((Position.Y + CrouchBoxOffsetY - 0.01f) / ts);
 
@@ -165,8 +177,10 @@ public sealed class PlayerEntity
     private bool IsStandingOnOneWayPlatform(ITileMap grid)
     {
         int ts = PhysicsConstants.TileSize;
-        int minCol = (int)MathF.Floor((Position.X + BoxOffset.X + 0.01f) / ts);
-        int maxCol = (int)MathF.Floor((Position.X + BoxOffset.X + BoxWidth - 0.01f) / ts);
+        float w = UsesWideCaterpillarBox ? LowProfileBoxWidth : BoxWidth;
+        float ox = UsesWideCaterpillarBox ? LowProfileBoxOffsetX : BoxOffset.X;
+        int minCol = (int)MathF.Floor((Position.X + ox + 0.01f) / ts);
+        int maxCol = (int)MathF.Floor((Position.X + ox + w - 0.01f) / ts);
         int belowRow = (int)MathF.Floor((Position.Y + BoxOffset.Y + BoxHeight + 1.0f) / ts);
         bool hasOneWay = false;
         for (int c = minCol; c <= maxCol; c++)
@@ -470,17 +484,46 @@ public sealed class PlayerEntity
             Velocity.Y = MathF.Min(Velocity.Y + PhysicsConstants.Gravity * dt, PhysicsConstants.MaxFallSpeed);
         }
 
-        // 3. AABB Collision Resolution against Tile Grid (1-cell crouch box, or 1-cell low-profile Caterpillar box)
+        // 3. AABB Collision Resolution against Tile Grid (1-cell crouch box, or 2-wide x 1-high Caterpillar box)
+        float activeBoxWidth = UsesWideCaterpillarBox ? LowProfileBoxWidth : BoxWidth;
+        float activeBoxOffsetX = UsesWideCaterpillarBox ? LowProfileBoxOffsetX : BoxOffset.X;
         float activeBoxHeight = IsCrouching
             ? CrouchBoxHeight
-            : (IsLowProfile && !IsFlying && !IsClimbing ? LowProfileBoxHeight : BoxHeight);
+            : (UsesWideCaterpillarBox ? LowProfileBoxHeight : BoxHeight);
         Vector2f activeBoxOffset = IsCrouching
-            ? new Vector2f(BoxOffset.X, CrouchBoxOffsetY)
-            : (IsLowProfile && !IsFlying && !IsClimbing ? new Vector2f(BoxOffset.X, LowProfileBoxOffsetY) : BoxOffset);
+            ? new Vector2f(activeBoxOffsetX, CrouchBoxOffsetY)
+            : (UsesWideCaterpillarBox ? new Vector2f(activeBoxOffsetX, LowProfileBoxOffsetY) : BoxOffset);
+
+        // When widening into 2-cell Caterpillar box (e.g., after Butterfly morph or exiting a vine ladder next to a wall),
+        // nudge horizontally out of any immediate single-sided solid overlap so the body never embeds in a wall/crate.
+        if (UsesWideCaterpillarBox && !IsNoClip)
+        {
+            int minR = (int)MathF.Floor((Position.Y + activeBoxOffset.Y + 0.01f) / ts);
+            int maxR = (int)MathF.Floor((Position.Y + activeBoxOffset.Y + activeBoxHeight - 0.01f) / ts);
+            int leftC = (int)MathF.Floor((Position.X + activeBoxOffset.X) / ts);
+            int rightC = (int)MathF.Floor((Position.X + activeBoxOffset.X + activeBoxWidth - 0.001f) / ts);
+
+            bool leftBlocked = false;
+            bool rightBlocked = false;
+            for (int r = minR; r <= maxR; r++)
+            {
+                if (AabbCollisionResolver.IsSolid(grid.GetTile(leftC, r))) leftBlocked = true;
+                if (AabbCollisionResolver.IsSolid(grid.GetTile(rightC, r))) rightBlocked = true;
+            }
+            if (leftBlocked && !rightBlocked)
+            {
+                Position.X = (leftC + 1) * ts - activeBoxOffset.X;
+            }
+            else if (rightBlocked && !leftBlocked)
+            {
+                Position.X = rightC * ts - activeBoxWidth - activeBoxOffset.X;
+            }
+        }
+
         var collision = AabbCollisionResolver.MoveAndCollide(
             ref Position,
             ref Velocity,
-            BoxWidth,
+            activeBoxWidth,
             activeBoxHeight,
             activeBoxOffset,
             grid,

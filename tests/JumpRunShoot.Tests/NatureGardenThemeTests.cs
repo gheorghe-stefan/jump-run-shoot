@@ -166,4 +166,87 @@ public class NatureGardenThemeTests
         Assert.NotEqual(fbFly.Pixels, fbMorph.Pixels);
         Assert.NotEqual(fbCat.Pixels, fbMorph.Pixels);
     }
+
+    [Fact]
+    public void NatureGarden_TwoWideCaterpillar_BridgesAcrossOneCellGapBetweenBoxes_WithoutFallingIn()
+    {
+        var engine = new GameEngine("CATERPILLAR_BRIDGE_1CELL");
+        engine.SetTheme(5);
+        int ts = PhysicsConstants.TileSize;
+
+        for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
+        for (int i = 0; i < engine.Pickups.Length; i++) engine.Pickups[i].IsActive = false;
+
+        // Build elevated box deck at row 22 with a 1-cell hole at col 7 (boxes at cols 3..6 and 8..10),
+        // followed by a 2-cell gap at cols 11..12, above solid floor at row 26
+        for (int c = 2; c <= 16; c++)
+        {
+            for (int r = 16; r < 26; r++) engine.Grid.SetTile(c, r, TileType.Empty);
+            engine.Grid.SetTile(c, 26, TileType.Solid);
+            engine.Grid.SetTile(c, 27, TileType.Solid);
+        }
+        for (int c = 3; c <= 6; c++) engine.Grid.SetTile(c, 22, TileType.Crate);
+        // col 7 row 22 = Empty (1-cell hole between crates!)
+        for (int c = 8; c <= 10; c++) engine.Grid.SetTile(c, 22, TileType.Crate);
+
+        // Switch to Caterpillar mode (damaged, gravity ON) standing on col 5 crate (feet at row 22 * 16 = 352)
+        engine.Player.TakeDamage(1);
+        engine.Player.InvulnerabilityTimer = 0.0f;
+        engine.Player.Position = new Vector2f(5 * ts, 22 * ts - 24f);
+        engine.Player.IsGrounded = true;
+        engine.Update(0.016f);
+
+        // Walk right across the 1-cell hole at col 7 onto col 9!
+        engine.Input.HandleKeyDown("ArrowRight");
+        bool crossedHole = false;
+        for (int f = 0; f < 65; f++)
+        {
+            engine.Update(0.016f);
+            float feetY = engine.Player.BoundingBox.Y + engine.Player.BoundingBox.Height;
+            if (engine.Player.Position.X <= 9 * ts)
+            {
+                Assert.True(feetY <= 22 * ts + 0.5f,
+                    $"2-wide Caterpillar fell into 1-cell hole at X={engine.Player.Position.X:F1}, feetY={feetY:F1} (crate top={22 * ts})!");
+            }
+            if (engine.Player.Position.X >= 8.5f * ts)
+            {
+                crossedHole = true;
+                break;
+            }
+        }
+        Assert.True(crossedHole, $"Caterpillar should walk smoothly right across 1-cell hole (reached X={engine.Player.Position.X:F1})");
+
+        // Continue walking into the 2-cell wide drop-off (cols 11..12) -> MUST fall down with gravity!
+        for (int f = 0; f < 60; f++) engine.Update(0.016f);
+        float finalFeetY = engine.Player.BoundingBox.Y + engine.Player.BoundingBox.Height;
+        Assert.True(finalFeetY > 23 * ts, $"Caterpillar should still fall into >= 2-cell gaps (feetY={finalFeetY:F1})");
+    }
+
+    [Fact]
+    public void NatureGarden_CaterpillarJumpSprite_FormsInvertedVArch_WhileIdleSitsFlat()
+    {
+        var theme = new NatureGardenTheme();
+        var jump = theme.Assets.PlayerJump;
+        var idle = theme.Assets.PlayerIdle;
+
+        static int TopOpaqueY(EgaSprite sp, int xMin, int xMax)
+        {
+            int minY = sp.Height;
+            for (int y = 0; y < sp.Height; y++)
+                for (int x = xMin; x <= xMax; x++)
+                    if (sp.Pixels[y * sp.Width + x] != EgaSprite.Transparent)
+                        minY = Math.Min(minY, y);
+            return minY;
+        }
+
+        // In jump sprite (Λ / A-without-crossbar shape), the middle columns arch strictly higher than the left/right ends!
+        int jumpMidTop = TopOpaqueY(jump, 12, 19);
+        int jumpLeftTop = TopOpaqueY(jump, 4, 9);
+        int jumpRightTop = TopOpaqueY(jump, 22, 27);
+        int idleMidTop = TopOpaqueY(idle, 12, 19);
+
+        Assert.True(jumpMidTop <= jumpLeftTop - 3, $"Jump arch middle (y={jumpMidTop}) should bend sharply higher than tail end (y={jumpLeftTop})");
+        Assert.True(jumpMidTop <= jumpRightTop - 2, $"Jump arch middle (y={jumpMidTop}) should bend higher than front end (y={jumpRightTop})");
+        Assert.True(jumpMidTop <= idleMidTop - 3, $"Jump arch middle (y={jumpMidTop}) should peak noticeably higher than flat idle middle (y={idleMidTop})");
+    }
 }
