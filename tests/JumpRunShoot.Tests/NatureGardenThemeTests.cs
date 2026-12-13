@@ -36,8 +36,10 @@ public class NatureGardenThemeTests
         Assert.Equal(3, assets.PlayerCrouch!.Length);
         Assert.NotNull(assets.PlayerButterfly);
         Assert.Equal(4, assets.PlayerButterfly!.Length);
+        Assert.Equal(30, assets.PlayerButterfly[0].Height);
         Assert.NotNull(assets.PlayerMetamorphosis);
         Assert.Equal(2, assets.PlayerMetamorphosis!.Length);
+        Assert.Equal(30, assets.PlayerMetamorphosis[0].Height);
         Assert.NotNull(assets.CeilingProjectile);
         Assert.NotNull(assets.PiercingPlasmaBadge);
     }

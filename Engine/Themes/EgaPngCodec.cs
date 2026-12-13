@@ -32,14 +32,14 @@ public static class EgaPngCodec
         EgaSprite Load(string fileName, int offsetX = 0, int offsetY = 0)
             => LoadThemeSprite(themeId, fileName, offsetX, offsetY);
 
-        EgaSprite[]? LoadOptionalFrameSequence(string prefix, int count, int offsetX = -5)
+        EgaSprite[]? LoadOptionalFrameSequence(string prefix, int count, int offsetX = -5, int offsetY = 0)
         {
             try
             {
                 var frames = new EgaSprite[count];
                 for (int i = 0; i < count; i++)
                 {
-                    frames[i] = LoadThemeSprite(themeId, $"{prefix}_{i}.png", offsetX);
+                    frames[i] = LoadThemeSprite(themeId, $"{prefix}_{i}.png", offsetX, offsetY);
                 }
                 return frames;
             }
@@ -161,8 +161,8 @@ public static class EgaPngCodec
             },
             PlayerShoot = LoadNullableOptional("player_shoot.png", () => null, offsetX: playerOffsetX),
             PlayerCrouch = LoadOptionalCrouchFrames(offsetX: playerOffsetX),
-            PlayerButterfly = LoadOptionalFrameSequence("player_butterfly", 4, offsetX: -5),
-            PlayerMetamorphosis = LoadOptionalFrameSequence("player_morph", 2, offsetX: -5),
+            PlayerButterfly = LoadOptionalFrameSequence("player_butterfly", 4, offsetX: -5, offsetY: -5),
+            PlayerMetamorphosis = LoadOptionalFrameSequence("player_morph", 2, offsetX: -5, offsetY: -5),
 
             // 4. Monsters 1..5 (2 or 4 animation frames each)
             PatrolDroid   = LoadMonsterFrames(1),
