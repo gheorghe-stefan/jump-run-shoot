@@ -288,14 +288,23 @@ public static class GameRenderer
 
         if (projectile.FromPlayer && projectile.Piercing)
         {
-            // Glowing cyan/white plasma energy trail & sparkles
-            int trailDir = flipX ? 1 : -1;
-            int px = screenX + (flipX ? 8 : 0);
-            int py = screenY + 1;
-            fb.DrawHLine(px + trailDir * 2, py, 4, EgaColorIndex.BrightCyan);
-            fb.DrawHLine(px + trailDir * 4, py, 3, EgaColorIndex.BrightWhite);
-            fb.SetPixel(px + trailDir * 7, py - 1, EgaColorIndex.BrightCyan);
-            fb.SetPixel(px + trailDir * 7, py + 1, EgaColorIndex.BrightCyan);
+            // Glowing cyan/white 2x-damage plasma energy trail along the reverse velocity vector (handles diagonal spread shots cleanly!)
+            float speed = MathF.Sqrt(projectile.Velocity.X * projectile.Velocity.X + projectile.Velocity.Y * projectile.Velocity.Y);
+            float tx = speed > 1.0f ? (-projectile.Velocity.X / speed) : (flipX ? 1.0f : -1.0f);
+            float ty = speed > 1.0f ? (-projectile.Velocity.Y / speed) : 0.0f;
+            int ox = screenX + 3;
+            int oy = screenY + 1;
+            for (int k = 1; k <= 6; k++)
+            {
+                int px = ox + (int)MathF.Round(tx * k);
+                int py = oy + (int)MathF.Round(ty * k);
+                fb.SetPixel(px, py, k <= 3 ? EgaColorIndex.BrightWhite : EgaColorIndex.BrightCyan);
+                if (k == 5)
+                {
+                    fb.SetPixel(px, py - 1, EgaColorIndex.BrightCyan);
+                    fb.SetPixel(px, py + 1, EgaColorIndex.BrightCyan);
+                }
+            }
         }
     }
 
@@ -393,18 +402,17 @@ public static class GameRenderer
             bool isUnderwater = assets.Name.Contains("Underwater", StringComparison.OrdinalIgnoreCase);
             bool isSpace = assets.Name.Contains("Space", StringComparison.OrdinalIgnoreCase);
             int dir = flipX ? 1 : -1;
-            int mouthX = flipX ? (sx + (int)boss.Width - 20) : (sx + 20);
-            int mouthY = boss.LastFireY > 0f
-                ? camera.WorldToScreenY(boss.LastFireY)
-                : (sy + (int)(boss.Height * 0.46f));
+            var muzzle = boss.GetCurrentMuzzlePosition();
+            int mouthX = camera.WorldToScreenX(muzzle.X);
+            int mouthY = camera.WorldToScreenY(muzzle.Y);
             bool flicker = ((int)(boss.AnimTimer * 24.0f) % 2 == 0);
 
             if (isForest)
             {
-                // Surging Dragon Fire-Breath Flame Stream shooting forward from jaws!
+                // Surging Dragon Fire-Breath Flame Stream shooting forward from exact roaring jaws!
                 for (int step = 0; step < 5; step++)
                 {
-                    int fx = mouthX + dir * (6 + step * 7);
+                    int fx = mouthX + dir * (4 + step * 7);
                     int fy = mouthY + (int)MathF.Round(MathF.Sin(boss.AnimTimer * 22.0f + step * 1.1f) * (2.0f + step));
                     int r = 6 - step / 2;
                     fb.FillCircle(fx, fy, r + 1, EgaColorIndex.Black);
@@ -417,26 +425,26 @@ public static class GameRenderer
             }
             else if (isUnderwater)
             {
-                // Expanding Hydro-Sonic Whale Shockwave Rings
+                // Expanding Hydro-Sonic Whale Shockwave Rings right at maw
                 int ringR = 6 + (int)(MathF.Abs(MathF.Sin(boss.AnimTimer * 18.0f)) * 10.0f);
-                fb.DrawCircle(mouthX + dir * 6, mouthY, ringR, flicker ? EgaColorIndex.BrightCyan : EgaColorIndex.BrightWhite);
-                if (ringR > 3) fb.DrawCircle(mouthX + dir * 6, mouthY, ringR - 3, EgaColorIndex.Cyan);
+                fb.DrawCircle(mouthX + dir * 2, mouthY, ringR, flicker ? EgaColorIndex.BrightCyan : EgaColorIndex.BrightWhite);
+                if (ringR > 3) fb.DrawCircle(mouthX + dir * 2, mouthY, ringR - 3, EgaColorIndex.Cyan);
             }
             else if (isSpace)
             {
-                // Blazing Mothership Plasma Charge Starburst
+                // Blazing Mothership Plasma Charge Starburst right at bow cannon tip
                 int blastR = 7 + (flicker ? 3 : 0);
-                fb.FillCircle(mouthX + dir * 4, mouthY + 6, blastR, EgaColorIndex.BrightCyan);
-                fb.FillCircle(mouthX + dir * 4, mouthY + 6, blastR - 3, EgaColorIndex.BrightWhite);
-                fb.DrawSparkle(mouthX + dir * (blastR + 4), mouthY + 6, EgaColorIndex.BrightMagenta);
+                fb.FillCircle(mouthX, mouthY, blastR, EgaColorIndex.BrightCyan);
+                fb.FillCircle(mouthX, mouthY, blastR - 3, EgaColorIndex.BrightWhite);
+                fb.DrawSparkle(mouthX + dir * (blastR + 3), mouthY, EgaColorIndex.BrightMagenta);
             }
             else
             {
-                // Duke Mecha-Robot Twin Cannon Muzzle Cross-Flashes
+                // Duke Mecha-Robot Twin Cannon Muzzle Cross-Flashes right at arm cannon barrels
                 int flashR = flicker ? 9 : 6;
-                fb.DrawHLine(mouthX + dir * 2 - flashR, mouthY + 8, flashR * 2, EgaColorIndex.Yellow);
-                fb.DrawVLine(mouthX + dir * 2, mouthY + 8 - flashR, flashR * 2, EgaColorIndex.BrightRed);
-                fb.FillCircle(mouthX + dir * 2, mouthY + 8, 3, EgaColorIndex.BrightWhite);
+                fb.DrawHLine(mouthX - flashR, mouthY, flashR * 2, EgaColorIndex.Yellow);
+                fb.DrawVLine(mouthX, mouthY - flashR, flashR * 2, EgaColorIndex.BrightRed);
+                fb.FillCircle(mouthX, mouthY, 3, EgaColorIndex.BrightWhite);
             }
         }
     }
@@ -817,6 +825,7 @@ public static class GameRenderer
             PickupType.SpeedDash => assets.PiercingPlasmaBadge ?? assets.SpeedDashBadge,
             PickupType.Invulnerability => assets.InvulnerabilityBadge,
             PickupType.PiercingPlasma => assets.PiercingPlasmaBadge ?? assets.SpeedDashBadge,
+            PickupType.SpreadShot => assets.SpreadShotBadge ?? assets.RapidFireBadge,
             _ => assets.BlueGem[0]
         };
 
@@ -902,6 +911,11 @@ public static class GameRenderer
         if (player.HasPiercingPlasma)
         {
             fb.DrawSprite(assets.PiercingPlasmaBadge ?? assets.SpeedDashBadge, badgeX, 1);
+            badgeX += 15;
+        }
+        if (player.HasSpreadShot)
+        {
+            fb.DrawSprite(assets.SpreadShotBadge ?? assets.RapidFireBadge, badgeX, 1);
             badgeX += 15;
         }
         if (player.HasInvulnerabilityPowerup)

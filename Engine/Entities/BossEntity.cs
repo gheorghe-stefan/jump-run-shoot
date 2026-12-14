@@ -27,8 +27,10 @@ public sealed class BossEntity
     public Vector2f Position;
     public Vector2f Velocity;
     public Direction Facing = Direction.Left;
-    public float Width = 128.0f;
-    public float Height = 144.0f;
+    public float Width = 140.0f;
+    public float Height = 156.0f;
+    public float MuzzleOffsetX = 14.0f;
+    public float MuzzleOffsetY = 76.0f;
     public bool IsFloating;
     public int Health;
     public int MaxHealth;
@@ -37,19 +39,25 @@ public sealed class BossEntity
     public float ShootCooldown;
     public float TelegraphTimer;
     public float AttackAnimTimer;
+    public float LastFireX;
     public float LastFireY;
     public int VolleyCounter;
     public bool IsEngagedOnScreen;
 
-    /// <summary>Full colossal boss silhouette hitbox for player shots.</summary>
+    /// <summary>Full screen-sized boss silhouette hitbox for player shots.</summary>
     public AABB BoundingBox => new(Position.X, Position.Y, Width, Height);
 
     /// <summary>Inset core body hitbox so dodging past outstretched wing/tail/cannon tips feels fair.</summary>
     public AABB TouchHitbox => new(
-        Position.X + Width * 0.20f,
-        Position.Y + Height * 0.14f,
-        Width * 0.60f,
-        Height * 0.78f);
+        Position.X + Width * 0.16f,
+        Position.Y + Height * 0.12f,
+        Width * 0.68f,
+        Height * 0.80f);
+
+    /// <summary>Exact world coordinate of the boss's weapon barrel or roaring mouth, mirrored cleanly when facing right.</summary>
+    public Vector2f GetCurrentMuzzlePosition() => new(
+        Facing == Direction.Right ? (Position.X + Width - MuzzleOffsetX) : (Position.X + MuzzleOffsetX),
+        Position.Y + MuzzleOffsetY);
 
     public static int CalculateMaxHealth(int stage) => BaseHealth + Math.Max(0, stage - 1) * HealthPerStageStep;
 
@@ -77,7 +85,14 @@ public sealed class BossEntity
         IsEngagedOnScreen = false;
     }
 
-    public void Spawn(int stage, int arenaStartChunk, float spriteWidth, float spriteHeight, bool isFloating)
+    public void Spawn(
+        int stage,
+        int arenaStartChunk,
+        float spriteWidth,
+        float spriteHeight,
+        bool isFloating,
+        float muzzleOffsetX = 14.0f,
+        float muzzleOffsetY = 76.0f)
     {
         int ts = PhysicsConstants.TileSize;
         int chunkPx = TileChunk.ChunkWidth * ts; // 256px
@@ -88,15 +103,17 @@ public sealed class BossEntity
         ArenaLeftX = arenaStartChunk * chunkPx;
         ArenaRightX = (arenaStartChunk + WorldGenerator.BossArenaChunkCount) * chunkPx;
 
-        // 3-chunk (768px) flat Boss Arena (flat FloorRow=28 across ArenaLeftX+80..ArenaLeftX+688):
+        // 2-chunk (512px) flat Boss Arena (flat FloorRow=28 across ArenaLeftX+80..ArenaLeftX+432):
         // Left side stays completely open for retreating to gather health/powerups;
         // rightward scrolling & movement stop at the right energy barrier until defeated.
-        RightBarrierX = ArenaLeftX + 680.0f;
-        MaxCameraX = RightBarrierX - 312.0f;
+        MaxCameraX = ArenaLeftX + 104.0f;
+        RightBarrierX = MaxCameraX + 312.0f;
         FloorY = TileChunk.FloorRow * ts;
 
         Width = spriteWidth;
         Height = spriteHeight;
+        MuzzleOffsetX = muzzleOffsetX;
+        MuzzleOffsetY = muzzleOffsetY;
         IsFloating = isFloating;
         Facing = Direction.Left;
 
@@ -110,21 +127,25 @@ public sealed class BossEntity
         VolleyCounter = 0;
         IsEngagedOnScreen = true;
 
-        float startX = RightBarrierX - Width - 36.0f;
+        float startX = RightBarrierX - Width - 14.0f;
         float startY = isFloating
-            ? MathF.Max(48.0f, FloorY - Height - 56.0f)
+            ? FloorY - Height - 18.0f
             : FloorY - Height;
 
         Position = new Vector2f(startX, startY);
-        LastFireY = Position.Y + Height * 0.75f;
-        Velocity = new Vector2f(-22.0f, 0f);
+        var muzzle = GetCurrentMuzzlePosition();
+        LastFireX = muzzle.X;
+        LastFireY = muzzle.Y;
+        Velocity = new Vector2f(-20.0f, 0f);
     }
 
-    public void AdaptToTheme(float spriteWidth, float spriteHeight, bool isFloating)
+    public void AdaptToTheme(float spriteWidth, float spriteHeight, bool isFloating, float muzzleOffsetX = 14.0f, float muzzleOffsetY = 76.0f)
     {
         if (!IsActive) return;
         Width = spriteWidth;
         Height = spriteHeight;
+        MuzzleOffsetX = muzzleOffsetX;
+        MuzzleOffsetY = muzzleOffsetY;
         IsFloating = isFloating;
         if (!IsFloating)
         {
@@ -132,9 +153,9 @@ public sealed class BossEntity
         }
         else
         {
-            Position.Y = Math.Clamp(Position.Y, 32.0f, FloorY - Height - 20.0f);
+            Position.Y = Math.Clamp(Position.Y, FloorY - 164.0f, FloorY - Height - 6.0f);
         }
-        float maxBossX = RightBarrierX - Width - 20.0f;
+        float maxBossX = RightBarrierX - Width - 10.0f;
         if (Position.X > maxBossX) Position.X = maxBossX;
     }
 
@@ -183,8 +204,8 @@ public sealed class BossEntity
             Facing = Direction.Left;
         }
 
-        float patrolMinX = ArenaLeftX + 216.0f;
-        float patrolMaxX = RightBarrierX - Width - 32.0f;
+        float patrolMinX = MaxCameraX + 108.0f;
+        float patrolMaxX = RightBarrierX - Width - 12.0f;
         if (patrolMinX > patrolMaxX)
         {
             patrolMinX = patrolMaxX;
@@ -194,16 +215,16 @@ public sealed class BossEntity
 
         if (IsFloating)
         {
-            // Zero-gravity colossal boss (Whale / Dreadnought): sweeping glide across the full ocean/space height
+            // Zero-gravity screen-sized boss (Whale / Dreadnought): smooth hover inside the full visible screen
             float midX = (patrolMinX + patrolMaxX) * 0.5f;
-            float ampX = MathF.Max(12.0f, (patrolMaxX - patrolMinX) * 0.5f);
-            float minY = 48.0f;
-            float maxY = MathF.Max(minY + 16.0f, FloorY - Height - 24.0f);
+            float ampX = MathF.Max(8.0f, (patrolMaxX - patrolMinX) * 0.5f);
+            float minY = FloorY - 164.0f;
+            float maxY = MathF.Max(minY + 4.0f, FloorY - Height - 6.0f);
             float midY = (minY + maxY) * 0.5f;
-            float ampY = MathF.Max(12.0f, (maxY - minY) * 0.5f);
+            float ampY = MathF.Max(6.0f, (maxY - minY) * 0.5f);
 
-            Position.X = midX + MathF.Sin(AnimTimer * 0.80f * stageSpeedBoost) * ampX;
-            Position.Y = midY + MathF.Sin(AnimTimer * 1.15f * stageSpeedBoost) * ampY;
+            Position.X = midX + MathF.Sin(AnimTimer * 0.85f * stageSpeedBoost) * ampX;
+            Position.Y = midY + MathF.Sin(AnimTimer * 1.25f * stageSpeedBoost) * ampY;
         }
         else
         {
@@ -266,12 +287,11 @@ public sealed class BossEntity
         if (playerCenterX > bossCenterX) Facing = Direction.Right;
         else if (playerCenterX < bossCenterX) Facing = Direction.Left;
 
-        // Weapon/mouth origin on the currently facing side, tracking player elevation along the colossal boss body
-        // so players fighting on the floor or high in the sky always see the attack origin & volleys cleanly on screen!
-        float muzzleX = Facing == Direction.Right
-            ? Position.X + Width - 20.0f
-            : Position.X + 20.0f;
-        float muzzleY = Math.Clamp(playerCenterY - 24.0f, Position.Y + Height * 0.38f, Position.Y + Height * 0.86f);
+        // Spawn directly from the exact pixel anchor of this boss's weapon barrel / roaring mouth!
+        var muzzle = GetCurrentMuzzlePosition();
+        float muzzleX = muzzle.X;
+        float muzzleY = muzzle.Y;
+        LastFireX = muzzleX;
         LastFireY = muzzleY;
 
         // Full 360-degree tracking aim directly toward the player (front, above, below, OR behind!)

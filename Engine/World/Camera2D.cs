@@ -41,6 +41,13 @@ public sealed class Camera2D
         Y += (desiredY - Y) * factor;
     }
 
+    public void FollowX(Vector2f target, float dt)
+    {
+        float desiredX = target.X + (PhysicsConstants.PlayerWidth * 0.5f) - (ViewportWidth * 0.5f);
+        float factor = Math.Clamp(dt * 10.0f, 0.0f, 1.0f);
+        X += (desiredX - X) * factor;
+    }
+
     /// <summary>
     /// Prevents rightward camera scrolling past <paramref name="maxX"/> (e.g. while an active stage boss
     /// blocks rightward progression), while leaving leftward scrolling completely unlocked so the player
@@ -52,6 +59,22 @@ public sealed class Camera2D
         {
             X = maxX;
         }
+    }
+
+    /// <summary>
+    /// Smoothly elevates the camera inside a Boss Arena so the flat floor sits cleanly above
+    /// the bottom Boss HP bar (screenY ~ 180), showing the entire screen-tall boss head-to-toe.
+    /// Still tracks upward if the player jumps or flies high near the top of the screen.
+    /// </summary>
+    public void FollowBossArenaY(float arenaFloorY, float playerY, float dt)
+    {
+        float desiredY = arenaFloorY - 180.0f;
+        if (playerY < desiredY + 24.0f)
+        {
+            desiredY = playerY - 24.0f;
+        }
+        float factor = Math.Clamp(dt * 8.0f, 0.0f, 1.0f);
+        Y += (desiredY - Y) * factor;
     }
 
     public int WorldToScreenX(float worldX) => (int)MathF.Round(worldX - X);

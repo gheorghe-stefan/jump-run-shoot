@@ -57,6 +57,7 @@ public sealed class PlayerEntity
     public bool HasHighJumpBoots = false;
     public bool HasItemMagnet = false;
     public bool HasPiercingPlasma = false;
+    public bool HasSpreadShot = false;
     public float ShootCooldown = 0.0f;
     public bool PendingShoot = false;
     public bool IsClimbing = false;
@@ -116,6 +117,7 @@ public sealed class PlayerEntity
         HasHighJumpBoots = false;
         HasItemMagnet = false;
         HasPiercingPlasma = false;
+        HasSpreadShot = false;
         ShootCooldown = 0.0f;
         PendingShoot = false;
         IsClimbing = false;
@@ -625,5 +627,6 @@ public sealed class PlayerEntity
         HasHighJumpBoots = false;
         HasItemMagnet = false;
         HasPiercingPlasma = false;
+        HasSpreadShot = false;
     }
 }

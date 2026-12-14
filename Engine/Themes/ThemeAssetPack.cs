@@ -60,10 +60,13 @@ public sealed class ThemeAssetPack
     public required EgaSprite HighJumpBadge { get; init; }         // 14x14
     public required EgaSprite SpeedDashBadge { get; init; }        // 14x14 (Legacy asset slot)
     public required EgaSprite InvulnerabilityBadge { get; init; }  // 14x14
-    public EgaSprite? PiercingPlasmaBadge { get; init; }           // 14x14 (Universal multi-monster piercing powerup)
+    public EgaSprite? PiercingPlasmaBadge { get; init; }           // 14x14 (Universal multi-monster 2x-damage piercing powerup)
     public EgaSprite? ItemMagnetBadge { get; init; }               // 14x14 (Zero-gravity mode replacement for HighJump)
+    public EgaSprite? SpreadShotBadge { get; init; }               // 14x14 (Universal Ground-Smart 3-Way Spread powerup)
 
     // 7. Stage Boss Sprites (optional; first 4 themes: Duke Robot, Forest Dragon, Underwater Whale, Space Dreadnought)
-    public EgaSprite[]? BossSprites { get; init; }                 // 2 animated frames (~72x72 or 84x56), facing left
+    public EgaSprite[]? BossSprites { get; init; }                 // 4 animated frames (~140x156 .. 176x136), facing left
     public string BossDisplayName { get; init; } = string.Empty;
+    public int BossMuzzleOffsetX { get; init; } = 14;              // Exact weapon/mouth pixel X on left-facing boss sprite
+    public int BossMuzzleOffsetY { get; init; } = 76;              // Exact weapon/mouth pixel Y on left-facing boss sprite
 }

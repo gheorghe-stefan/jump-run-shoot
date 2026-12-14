@@ -247,6 +247,7 @@ public static class EgaPngCodec
                 _ => DefaultTheme.BakeBadge("P", EgaColorIndex.BrightCyan, EgaColorIndex.BrightWhite)
             }),
             ItemMagnetBadge = LoadNullableOptional("badge_magnet.png", () => null),
+            SpreadShotBadge = LoadOptional("badge_spread.png", () => DefaultTheme.BakeBadge("3", EgaColorIndex.Yellow, EgaColorIndex.BrightRed)),
 
             // 7. Stage Boss Sprites (optional: duke Robot, forest Dragon, underwater Whale, space Dreadnought)
             BossSprites = LoadOptionalBossFrames(),
@@ -257,6 +258,22 @@ public static class EgaPngCodec
                 "underwater" => "ABYSS LEVIATHAN",
                 "space" => "DREADNOUGHT",
                 _ => string.Empty
+            },
+            BossMuzzleOffsetX = themeId switch
+            {
+                "duke" => 10,
+                "forest" => 48,
+                "underwater" => 14,
+                "space" => 15,
+                _ => 14
+            },
+            BossMuzzleOffsetY = themeId switch
+            {
+                "duke" => 89,
+                "forest" => 72,
+                "underwater" => 76,
+                "space" => 81,
+                _ => 76
             }
         };
     }

@@ -121,9 +121,11 @@ public class BossAndPolishV0737Tests
             Assert.True(theme.HasBossEncounters, $"Theme '{theme.Name}' must have Boss encounters enabled.");
             Assert.NotNull(theme.Assets.BossSprites);
             Assert.Equal(4, theme.Assets.BossSprites!.Length);
-            Assert.True(theme.Assets.BossSprites[0].Width >= 300, $"Colossal boss width should be >= 300px, got {theme.Assets.BossSprites[0].Width}.");
-            Assert.True(theme.Assets.BossSprites[0].Height >= 300, $"Colossal boss height should span ~80% of whole level height (448px), got {theme.Assets.BossSprites[0].Height}.");
+            Assert.InRange(theme.Assets.BossSprites[0].Width, 130, 184);
+            Assert.InRange(theme.Assets.BossSprites[0].Height, 130, 162);
             Assert.False(string.IsNullOrWhiteSpace(theme.Assets.BossDisplayName));
+            Assert.True(theme.Assets.BossMuzzleOffsetX >= 8 && theme.Assets.BossMuzzleOffsetX <= 60);
+            Assert.True(theme.Assets.BossMuzzleOffsetY >= 50 && theme.Assets.BossMuzzleOffsetY <= 110);
         }
 
         // Polar (4) and Nature (5) skip bosses for now
@@ -172,15 +174,13 @@ public class BossAndPolishV0737Tests
         Assert.Equal(WorldGenerator.BossChunkInterval, stage1Start);
         Assert.True(WorldGenerator.IsBossArenaChunk(stage1Start));
         Assert.True(WorldGenerator.IsBossArenaChunk(stage1Start + 1));
-        Assert.True(WorldGenerator.IsBossArenaChunk(stage1Start + 2));
         Assert.False(WorldGenerator.IsBossArenaChunk(stage1Start - 1));
-        Assert.False(WorldGenerator.IsBossArenaChunk(stage1Start + 3));
+        Assert.False(WorldGenerator.IsBossArenaChunk(stage1Start + 2));
 
         var chunk0 = gen.GenerateChunk(stage1Start);
         var chunk1 = gen.GenerateChunk(stage1Start + 1);
-        var chunk2 = gen.GenerateChunk(stage1Start + 2);
 
-        // Verify central 38-column arena span (chunk0 cols 5..15, chunk1 cols 0..15, chunk2 cols 0..10) has flat FloorRow and completely empty airspace above!
+        // Verify central 22-column arena span (chunk0 cols 5..15, chunk1 cols 0..10) has flat FloorRow and completely empty airspace above!
         for (int c = 5; c < TileChunk.ChunkWidth; c++)
         {
             Assert.Equal(TileType.Solid, chunk0.GetTile(c, TileChunk.FloorRow));
@@ -189,20 +189,12 @@ public class BossAndPolishV0737Tests
                 Assert.Equal(TileType.Empty, chunk0.GetTile(c, r));
             }
         }
-        for (int c = 0; c < TileChunk.ChunkWidth; c++)
+        for (int c = 0; c <= 10; c++)
         {
             Assert.Equal(TileType.Solid, chunk1.GetTile(c, TileChunk.FloorRow));
             for (int r = 0; r < TileChunk.FloorRow; r++)
             {
                 Assert.Equal(TileType.Empty, chunk1.GetTile(c, r));
-            }
-        }
-        for (int c = 0; c <= 10; c++)
-        {
-            Assert.Equal(TileType.Solid, chunk2.GetTile(c, TileChunk.FloorRow));
-            for (int r = 0; r < TileChunk.FloorRow; r++)
-            {
-                Assert.Equal(TileType.Empty, chunk2.GetTile(c, r));
             }
         }
     }
@@ -260,15 +252,22 @@ public class BossAndPolishV0737Tests
             "Temporary Boss HP bar should hide when player retreats off-screen left.");
         Assert.Equal(90, engine.ActiveBoss.Health); // Retains HP when returning!
 
-        // 4. Return to boss arena: HP bar engages and boss fires multi-directional volley (unblockable)
-        engine.Player.Position = new Vector2f(engine.ActiveBoss.ArenaLeftX + 160.0f, floorTopY - 28.0f);
+        // 4. Return to boss arena: Camera Y frames the entire screen-tall boss head-to-toe & boss fires from exact weapon/mouth!
+        engine.Player.Position = new Vector2f(engine.ActiveBoss.MaxCameraX + 24.0f, floorTopY - 28.0f);
         engine.Camera.SnapTo(engine.Player.Position);
         engine.Camera.ClampMaxX(engine.ActiveBoss.MaxCameraX);
         engine.Player.IsGodMode = true; // Keep player alive while verifying boss firing pattern
 
         bool sawMultiDirectionalVolley = false;
+        bool spawnedAtExactMuzzle = false;
         for (int f = 0; f < 180; f++)
         {
+            bool hadBossShotsBefore = false;
+            for (int p = 0; p < engine.Projectiles.Length; p++)
+            {
+                if (engine.Projectiles[p].IsActive && engine.Projectiles[p].IsBossShot) { hadBossShotsBefore = true; break; }
+            }
+
             engine.Update(1.0f / 60.0f);
             var activeBossShots = new List<Projectile>();
             for (int p = 0; p < engine.Projectiles.Length; p++)
@@ -278,9 +277,13 @@ public class BossAndPolishV0737Tests
                     activeBossShots.Add(engine.Projectiles[p]);
                 }
             }
-            if (activeBossShots.Count >= 3)
+            if (!hadBossShotsBefore && activeBossShots.Count >= 3)
             {
-                // Verify shots fan out in multiple vertical directions
+                var muzzle = engine.ActiveBoss.GetCurrentMuzzlePosition();
+                // Shots must originate right at the boss's exact weapon barrel / mouth (within 1 frame step ~4px)
+                spawnedAtExactMuzzle = MathF.Abs(activeBossShots[0].Position.X - muzzle.X) <= 6.0f
+                                    && MathF.Abs(activeBossShots[0].Position.Y - muzzle.Y) <= 6.0f;
+
                 bool hasUp = false, hasDown = false;
                 foreach (var s in activeBossShots)
                 {
@@ -295,10 +298,17 @@ public class BossAndPolishV0737Tests
             }
         }
         Assert.True(sawMultiDirectionalVolley, "Boss must periodically shoot multi-directional spread volleys.");
+        Assert.True(spawnedAtExactMuzzle, "Boss bullets must spawn directly from the boss's exact weapon barrel or mouth.");
+
+        // Verify boss camera framing shows the whole boss head-to-toe inside the 16..184 playfield
+        int bossTopScreenY = engine.Camera.WorldToScreenY(engine.ActiveBoss.Position.Y);
+        int bossBotScreenY = engine.Camera.WorldToScreenY(engine.ActiveBoss.Position.Y + engine.ActiveBoss.Height);
+        Assert.True(bossTopScreenY >= 10 && bossBotScreenY <= 184,
+            $"Entire screen-sized boss must be visible on screen (topY={bossTopScreenY}, botY={bossBotScreenY}).");
 
         // 4b. When player moves behind the boss's back (to its right), boss turns Right and shoots rightward toward player!
         for (int p = 0; p < engine.Projectiles.Length; p++) engine.Projectiles[p].IsActive = false;
-        engine.ActiveBoss.Position = new Vector2f(engine.ActiveBoss.ArenaLeftX + 220.0f, engine.ActiveBoss.Position.Y);
+        engine.ActiveBoss.Position = new Vector2f(engine.ActiveBoss.MaxCameraX + 100.0f, engine.ActiveBoss.Position.Y);
         engine.Player.Position = new Vector2f(engine.ActiveBoss.RightBarrierX - 24.0f, floorTopY - 36.0f);
         engine.Camera.SnapTo(engine.Player.Position);
         engine.Camera.ClampMaxX(engine.ActiveBoss.MaxCameraX);
@@ -361,5 +371,117 @@ public class BossAndPolishV0737Tests
         Assert.True(engine.ActiveBoss.IsActive);
         Assert.Equal(2, engine.ActiveBoss.Stage);
         Assert.Equal("DEFEAT BOSS MONSTER TO FINISH STAGE 2", engine.ActiveNotification.Text);
+    }
+
+    [Fact]
+    public void PiercingAmmo_DealsDoubleDamage_ToMonstersAndBosses()
+    {
+        var engine = new GameEngine("PIERCE_2X_SEED");
+        engine.SetTheme(0);
+        engine.Player.HasPiercingPlasma = true;
+        engine.Player.Facing = Direction.Right;
+
+        // Place a 2-HP PatrolDroid straight ahead of player
+        var droid = engine.Monsters[0];
+        droid.Spawn(0, MonsterType.PatrolDroid, new Vector2f(engine.Player.Position.X + 36.0f, engine.Player.Position.Y + 4.0f));
+        Assert.Equal(2, droid.Health);
+
+        // Fire one piercing shot -> must carry Damage == 2 and one-shot the 2-HP droid!
+        engine.Input.HandleKeyDown("KeyX");
+        engine.Update(1.0f / 60.0f);
+        engine.Input.HandleKeyUp("KeyX");
+
+        int firedDamage = 0;
+        for (int p = 0; p < engine.Projectiles.Length; p++)
+        {
+            if (engine.Projectiles[p].IsActive && engine.Projectiles[p].FromPlayer)
+            {
+                firedDamage = engine.Projectiles[p].Damage;
+                Assert.True(engine.Projectiles[p].Piercing);
+                break;
+            }
+        }
+        Assert.Equal(2, firedDamage);
+
+        for (int f = 0; f < 20; f++)
+        {
+            engine.Update(1.0f / 60.0f);
+            if (!droid.IsActive) break;
+        }
+        Assert.False(droid.IsActive, "Double-damage piercing shot should defeat a 2-HP monster in a single hit.");
+    }
+
+    [Fact]
+    public void GroundSmartSpreadShot_FiresUpwardFanOnGround_AndSymmetricFanInAirAndZeroG()
+    {
+        // All 6 themes must have a loaded 14x14 SpreadShotBadge
+        foreach (var theme in ThemeRegistry.AllThemes)
+        {
+            Assert.NotNull(theme.Assets.SpreadShotBadge);
+            Assert.Equal(14, theme.Assets.SpreadShotBadge!.Width);
+            Assert.Equal(14, theme.Assets.SpreadShotBadge.Height);
+        }
+
+        // 1. Grounded in gravity theme (Duke): 0°, -22° (up), -45° (high up) — ZERO shots wasted into floor!
+        var engine = new GameEngine("SPREAD_TEST_SEED");
+        engine.SetTheme(0);
+        // Settle player on ground
+        for (int f = 0; f < 25; f++) engine.Update(1.0f / 60.0f);
+        Assert.True(engine.Player.IsGrounded);
+
+        engine.Player.HasSpreadShot = true;
+        engine.Player.HasPiercingPlasma = true; // Verify stacking with 2x Piercing!
+        engine.Player.Facing = Direction.Right;
+        for (int p = 0; p < engine.Projectiles.Length; p++) engine.Projectiles[p].IsActive = false;
+
+        engine.Input.HandleKeyDown("KeyX");
+        engine.Update(1.0f / 60.0f);
+        engine.Input.HandleKeyUp("KeyX");
+
+        var groundedShots = new List<Projectile>();
+        for (int p = 0; p < engine.Projectiles.Length; p++)
+        {
+            if (engine.Projectiles[p].IsActive && engine.Projectiles[p].FromPlayer)
+            {
+                groundedShots.Add(engine.Projectiles[p]);
+            }
+        }
+        Assert.Equal(3, groundedShots.Count);
+        Assert.All(groundedShots, s =>
+        {
+            Assert.Equal(2, s.Damage);
+            Assert.True(s.Piercing);
+            Assert.True(s.Velocity.X > 0f);
+            Assert.True(s.Velocity.Y <= 0.01f, $"Grounded spread shot should never shoot downward into the floor (vy={s.Velocity.Y}).");
+        });
+        int upwardCount = groundedShots.FindAll(s => s.Velocity.Y < -20.0f).Count;
+        Assert.Equal(2, upwardCount);
+
+        // 2. Zero-Gravity / Airborne (Space theme): symmetric 0°, -25° (up), +25° (down)!
+        engine.SetTheme(3);
+        engine.Player.HasSpreadShot = true;
+        engine.Player.ShootCooldown = 0f;
+        for (int p = 0; p < engine.Projectiles.Length; p++) engine.Projectiles[p].IsActive = false;
+
+        engine.Input.HandleKeyDown("KeyX");
+        engine.Update(1.0f / 60.0f);
+        engine.Input.HandleKeyUp("KeyX");
+
+        var spaceShots = new List<Projectile>();
+        for (int p = 0; p < engine.Projectiles.Length; p++)
+        {
+            if (engine.Projectiles[p].IsActive && engine.Projectiles[p].FromPlayer)
+            {
+                spaceShots.Add(engine.Projectiles[p]);
+            }
+        }
+        Assert.Equal(3, spaceShots.Count);
+        Assert.Contains(spaceShots, s => MathF.Abs(s.Velocity.Y) < 1.0f);
+        Assert.Contains(spaceShots, s => s.Velocity.Y < -40.0f);
+        Assert.Contains(spaceShots, s => s.Velocity.Y > 40.0f);
+
+        // Taking damage clears SpreadShot like all other powerups
+        engine.Player.TakeDamage(1);
+        Assert.False(engine.Player.HasSpreadShot);
     }
 }

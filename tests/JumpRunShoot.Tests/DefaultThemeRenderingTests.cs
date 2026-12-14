@@ -485,16 +485,16 @@ public class DefaultThemeRenderingTests
         string themesRoot = System.IO.Path.Combine(repoRoot, "wwwroot", "themes");
 
         // Verify exact PNG file count per theme on disk:
-        // gravity themes: 43 base + 3 crouch (+4 boss frames for duke/forest; +1 shoot & +10 extra monster frames for polar)
-        // zero-G themes: 43 base + 1 badge_magnet.png + 4 boss frames
+        // gravity themes: 43 base + 3 crouch + 1 badge_spread (+4 boss frames for duke/forest; +1 shoot & +10 extra monster frames for polar)
+        // zero-G themes: 43 base + 1 badge_magnet + 1 badge_spread + 4 boss frames
         var expectedCounts = new (string Folder, int Count)[]
         {
-            ("duke", 50),
-            ("forest", 50),
-            ("underwater", 48),
-            ("space", 48),
-            ("polar", 58),
-            ("nature", 54),
+            ("duke", 51),
+            ("forest", 51),
+            ("underwater", 49),
+            ("space", 49),
+            ("polar", 59),
+            ("nature", 55),
         };
         foreach (var (themeFolder, expectedCount) in expectedCounts)
         {

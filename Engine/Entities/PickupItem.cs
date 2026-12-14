@@ -13,7 +13,8 @@ public enum PickupType : byte
     SpeedDash = 6,
     Invulnerability = 7,
     PiercingPlasma = 8,
-    ItemMagnet = 9
+    ItemMagnet = 9,
+    SpreadShot = 10
 }
 
 public struct PickupItem

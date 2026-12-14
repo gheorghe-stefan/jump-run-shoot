@@ -160,7 +160,7 @@ public sealed class GameEngine
     }
 
     // Pre-allocated combat pools (Zero heap allocation during gameplay)
-    public readonly Projectile[] Projectiles = new Projectile[64];
+    public readonly Projectile[] Projectiles = new Projectile[128];
     public readonly MonsterEntity[] Monsters = new MonsterEntity[64];
     public readonly PickupItem[] Pickups = new PickupItem[64];
     public readonly DeathEffect[] DeathEffects = new DeathEffect[32];
@@ -180,7 +180,12 @@ public sealed class GameEngine
             return;
         }
         var spr = CurrentTheme.Assets.BossSprites![0];
-        ActiveBoss.AdaptToTheme(spr.Width, spr.Height, CurrentTheme.ZeroGravity);
+        ActiveBoss.AdaptToTheme(
+            spr.Width,
+            spr.Height,
+            CurrentTheme.ZeroGravity,
+            CurrentTheme.Assets.BossMuzzleOffsetX,
+            CurrentTheme.Assets.BossMuzzleOffsetY);
     }
 
     public const string DefaultSeed = "FOO";
@@ -676,9 +681,10 @@ public sealed class GameEngine
             else if (roll < medKitChance + powerupChance)
             {
                 float powerRoll = rng.NextFloat();
-                if (powerRoll < 0.25f) pType = PickupType.RapidFire;
-                else if (powerRoll < 0.50f) pType = CurrentTheme.ZeroGravity ? PickupType.ItemMagnet : PickupType.HighJumpBoots;
-                else if (powerRoll < 0.75f) pType = PickupType.PiercingPlasma;
+                if (powerRoll < 0.20f) pType = PickupType.RapidFire;
+                else if (powerRoll < 0.40f) pType = CurrentTheme.ZeroGravity ? PickupType.ItemMagnet : PickupType.HighJumpBoots;
+                else if (powerRoll < 0.60f) pType = PickupType.PiercingPlasma;
+                else if (powerRoll < 0.80f) pType = PickupType.SpreadShot;
                 else pType = PickupType.Invulnerability;
             }
             else
@@ -1110,6 +1116,7 @@ public sealed class GameEngine
             {
                 Player.HasRapidFire = true;
                 Player.HasPiercingPlasma = true;
+                Player.HasSpreadShot = true;
                 if (CurrentTheme.ZeroGravity)
                 {
                     Player.HasHighJumpBoots = false;
@@ -1257,19 +1264,50 @@ public sealed class GameEngine
             }
         }
 
-        // Player shooting trigger
+        // Player shooting trigger (Piercing = 2x damage; Ground-Smart 3-Way Spread: 0°/-22°/-45° on ground, 0°/±25° mid-air or zero-G!)
         if (Player.TryConsumeShoot(out var bulletPos, out var bulletVel))
         {
-            SpawnProjectile(bulletPos, bulletVel, damage: 1, fromPlayer: true, piercing: Player.HasPiercingPlasma);
+            int shotDamage = Player.HasPiercingPlasma ? 2 : 1;
+            if (!Player.HasSpreadShot)
+            {
+                SpawnProjectile(bulletPos, bulletVel, damage: shotDamage, fromPlayer: true, piercing: Player.HasPiercingPlasma);
+            }
+            else
+            {
+                float speed = PhysicsConstants.ProjectileSpeed;
+                float dir = Player.Facing == Direction.Right ? 1.0f : -1.0f;
+                bool groundedSpread = !Player.IsFlying && Player.IsGrounded;
+                ReadOnlySpan<float> pitchDegrees = groundedSpread
+                    ? stackalloc float[] { 0.0f, -22.0f, -45.0f }
+                    : stackalloc float[] { 0.0f, -25.0f, 25.0f };
+
+                for (int s = 0; s < pitchDegrees.Length; s++)
+                {
+                    float rad = pitchDegrees[s] * (MathF.PI / 180.0f);
+                    var vel = new Vector2f(dir * MathF.Cos(rad) * speed, MathF.Sin(rad) * speed);
+                    SpawnProjectile(bulletPos, vel, damage: shotDamage, fromPlayer: true, piercing: Player.HasPiercingPlasma);
+                }
+            }
             TriggerAudio(AudioEvent.PlayerShoot);
         }
 
         // 2. Camera Tracking & Entity Streaming Neighborhood
-        Camera.Follow(Player.Position, dt);
-        if (ActiveBoss.IsActive)
+        if (ActiveBoss.IsActive && ActiveBoss.IsEngagedOnScreen && Player.Position.X >= ActiveBoss.ArenaLeftX)
         {
-            // Disable rightward scrolling while boss is alive, leaving leftward scrolling open for retreating
+            // Inside Boss Arena: track X (clamped at MaxCameraX, open to the left!) and elevate Y cleanly
+            // without vertical tug-of-war so the entire screen-tall boss is visible head-to-toe!
+            Camera.FollowX(Player.Position, dt);
             Camera.ClampMaxX(ActiveBoss.MaxCameraX);
+            Camera.FollowBossArenaY(ActiveBoss.FloorY, Player.Position.Y, dt);
+        }
+        else
+        {
+            Camera.Follow(Player.Position, dt);
+            if (ActiveBoss.IsActive)
+            {
+                // Disable rightward scrolling while boss is alive, leaving leftward scrolling open for retreating
+                Camera.ClampMaxX(ActiveBoss.MaxCameraX);
+            }
         }
         int currentChunk = (int)MathF.Floor(Player.Position.X / (TileChunk.ChunkWidth * PhysicsConstants.TileSize));
         StreamChunkNeighborhood(currentChunk);
@@ -1300,7 +1338,8 @@ public sealed class GameEngine
                 for (int r = startRow; r <= endRow; r++)
                 {
                     TileType t = Grid.GetTile(col, r);
-                    if (t is TileType.Solid or TileType.Border or TileType.Crate or TileType.OneWayPlatform or TileType.Hazard)
+                    bool stopOnPlatform = !Projectiles[i].FromPlayer && (t is TileType.OneWayPlatform or TileType.Hazard);
+                    if (t is TileType.Solid or TileType.Border or TileType.Crate || stopOnPlatform)
                     {
                         hitTile = true;
                         if (t == TileType.Crate && Projectiles[i].FromPlayer)
@@ -1501,12 +1540,22 @@ public sealed class GameEngine
 
     private string GetPiercingNotification() => CurrentThemeIndex switch
     {
-        1 => "PIERCING ARROWS! SKEWERS ALL FOES",
-        2 => "SONIC TORPEDO! PIERCES ALL FOES",
-        3 => "PIERCING PLASMA! CUTS THROUGH FOES",
-        4 => "PIERCING ICICLES! SHATTERS ALL FOES",
-        5 => "PIERCING THORN-LEAF! CUTS ALL BUGS",
-        _ => "PIERCING LASER! CUTS THROUGH FOES"
+        1 => "PIERCING ARROWS! 2X DMG & PIERCES ALL",
+        2 => "SONIC TORPEDO! 2X DMG & PIERCES ALL",
+        3 => "PIERCING PLASMA! 2X DMG & PIERCES ALL",
+        4 => "PIERCING ICICLES! 2X DMG & PIERCES ALL",
+        5 => "PIERCING THORN-LEAF! 2X DMG & PIERCES",
+        _ => "PIERCING LASER! 2X DMG & PIERCES ALL"
+    };
+
+    private string GetSpreadNotification() => CurrentThemeIndex switch
+    {
+        1 => "TRIPLE BOW SPREAD! 3-WAY ARROWS",
+        2 => "TRIDENT SPREAD! 3-WAY HARPOONS",
+        3 => "TRIPLE PLASMA FAN! 3-WAY LASERS",
+        4 => "FROST SPREAD! 3-WAY SNOWBALL FAN",
+        5 => "LEAF CYCLONE! 3-WAY LEAF SPREAD",
+        _ => "SPREAD BLASTER! 3-WAY SMART FAN"
     };
 
     private string GetMagnetNotification() => CurrentThemeIndex == 2
@@ -1522,7 +1571,14 @@ public sealed class GameEngine
 
         int arenaChunk = WorldGenerator.GetBossArenaStartChunk(CurrentStage);
         var bossSpr = CurrentTheme.Assets.BossSprites![0];
-        ActiveBoss.Spawn(CurrentStage, arenaChunk, bossSpr.Width, bossSpr.Height, isFloating: CurrentTheme.ZeroGravity);
+        ActiveBoss.Spawn(
+            CurrentStage,
+            arenaChunk,
+            bossSpr.Width,
+            bossSpr.Height,
+            isFloating: CurrentTheme.ZeroGravity,
+            muzzleOffsetX: CurrentTheme.Assets.BossMuzzleOffsetX,
+            muzzleOffsetY: CurrentTheme.Assets.BossMuzzleOffsetY);
 
         // Clear any stray regular enemies inside the boss arena bounds
         for (int i = 0; i < Monsters.Length; i++)
@@ -1560,7 +1616,9 @@ public sealed class GameEngine
         float dropY = ActiveBoss.FloorY - 14.0f;
         float dropX = ActiveBoss.Position.X + ActiveBoss.Width * 0.3f;
         ForceSpawnPickup(PickupType.MedKit, new Vector2f(dropX, dropY));
-        PickupType bonusType = !Player.HasRapidFire ? PickupType.RapidFire : PickupType.PiercingPlasma;
+        PickupType bonusType = !Player.HasSpreadShot
+            ? PickupType.SpreadShot
+            : (!Player.HasRapidFire ? PickupType.RapidFire : PickupType.PiercingPlasma);
         ForceSpawnPickup(bonusType, new Vector2f(dropX + 20.0f, dropY));
 
         ShowNotification($"STAGE {clearedStage} COMPLETE! +{reward} PTS", 3.2f, EgaColorIndex.BrightGreen);
@@ -1666,6 +1724,10 @@ public sealed class GameEngine
                         Player.HasPiercingPlasma = true;
                         ShowNotification(GetPiercingNotification(), 2.5f, EgaColorIndex.BrightCyan);
                         break;
+                    case PickupType.SpreadShot:
+                        Player.HasSpreadShot = true;
+                        ShowNotification(GetSpreadNotification(), 2.5f, EgaColorIndex.Yellow);
+                        break;
                     case PickupType.Invulnerability:
                         bool wasAlreadyActive = Player.InvulnerabilityPowerupTimer > 0.0f;
                         Player.InvulnerabilityPowerupTimer += PlayerEntity.InvulnerabilityPowerupDuration;
@@ -1694,6 +1756,8 @@ public sealed class GameEngine
             for (int j = i + 1; j < Projectiles.Length; j++)
             {
                 if (!Projectiles[j].IsActive || Projectiles[j].IsBossShot) continue;
+                // Player's own bullets (e.g. 3-way Spread Shot fan) never cancel each other out
+                if (Projectiles[i].FromPlayer && Projectiles[j].FromPlayer) continue;
 
                 bool opposingTeams = Projectiles[i].FromPlayer != Projectiles[j].FromPlayer;
                 bool differingTrajectories =

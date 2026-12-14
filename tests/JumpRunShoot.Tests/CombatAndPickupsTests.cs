@@ -398,10 +398,10 @@ public class CombatAndPickupsTests
             engine.Player.PendingShoot = true;
             for (int f = 0; f < 30; f++) engine.Update(0.016f);
 
-            // Single piercing shot must hit all 3 monsters in the line, dealing exactly 1 damage to each!
-            Assert.Equal(hp0 - 1, engine.Monsters[0].Health);
-            Assert.Equal(hp1 - 1, engine.Monsters[1].Health);
-            Assert.Equal(hp2 - 1, engine.Monsters[2].Health);
+            // Single piercing shot must hit all 3 monsters in the line, dealing 2x piercing damage (2) to each!
+            Assert.Equal(hp0 - 2, engine.Monsters[0].Health);
+            Assert.Equal(hp1 - 2, engine.Monsters[1].Health);
+            Assert.Equal(hp2 - 2, engine.Monsters[2].Health);
         }
     }
 
