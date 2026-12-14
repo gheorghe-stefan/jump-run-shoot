@@ -25,7 +25,7 @@ public sealed class WorldGenerator
     public const int MaxGroundRow = 28;
     public const int MaxContiguousHazardWidth = 4;
     public const int BossChunkInterval = 64;   // ~16,384 px (~5 min of normal exploration/combat) per stage boss
-    public const int BossArenaChunkCount = 2;  // 2-chunk (512px) wide flat, platform-free boss arena
+    public const int BossArenaChunkCount = 3;  // 3-chunk (768px) wide flat, platform-free arena for colossal 80%-level-height bosses
 
     public static bool IsBossArenaChunk(int chunkIndex) =>
         chunkIndex >= BossChunkInterval && (chunkIndex % BossChunkInterval) < BossArenaChunkCount;

@@ -121,8 +121,8 @@ public class BossAndPolishV0737Tests
             Assert.True(theme.HasBossEncounters, $"Theme '{theme.Name}' must have Boss encounters enabled.");
             Assert.NotNull(theme.Assets.BossSprites);
             Assert.Equal(4, theme.Assets.BossSprites!.Length);
-            Assert.True(theme.Assets.BossSprites[0].Width >= 120, $"Boss width should be towering giant scale, got {theme.Assets.BossSprites[0].Width}.");
-            Assert.True(theme.Assets.BossSprites[0].Height >= 120, $"Boss height should span ~80% of playfield height, got {theme.Assets.BossSprites[0].Height}.");
+            Assert.True(theme.Assets.BossSprites[0].Width >= 300, $"Colossal boss width should be >= 300px, got {theme.Assets.BossSprites[0].Width}.");
+            Assert.True(theme.Assets.BossSprites[0].Height >= 300, $"Colossal boss height should span ~80% of whole level height (448px), got {theme.Assets.BossSprites[0].Height}.");
             Assert.False(string.IsNullOrWhiteSpace(theme.Assets.BossDisplayName));
         }
 
@@ -172,13 +172,15 @@ public class BossAndPolishV0737Tests
         Assert.Equal(WorldGenerator.BossChunkInterval, stage1Start);
         Assert.True(WorldGenerator.IsBossArenaChunk(stage1Start));
         Assert.True(WorldGenerator.IsBossArenaChunk(stage1Start + 1));
+        Assert.True(WorldGenerator.IsBossArenaChunk(stage1Start + 2));
         Assert.False(WorldGenerator.IsBossArenaChunk(stage1Start - 1));
-        Assert.False(WorldGenerator.IsBossArenaChunk(stage1Start + 2));
+        Assert.False(WorldGenerator.IsBossArenaChunk(stage1Start + 3));
 
         var chunk0 = gen.GenerateChunk(stage1Start);
         var chunk1 = gen.GenerateChunk(stage1Start + 1);
+        var chunk2 = gen.GenerateChunk(stage1Start + 2);
 
-        // Verify central 22-column arena span (chunk0 cols 5..15 and chunk1 cols 0..10) has flat FloorRow and completely empty airspace above!
+        // Verify central 38-column arena span (chunk0 cols 5..15, chunk1 cols 0..15, chunk2 cols 0..10) has flat FloorRow and completely empty airspace above!
         for (int c = 5; c < TileChunk.ChunkWidth; c++)
         {
             Assert.Equal(TileType.Solid, chunk0.GetTile(c, TileChunk.FloorRow));
@@ -187,12 +189,20 @@ public class BossAndPolishV0737Tests
                 Assert.Equal(TileType.Empty, chunk0.GetTile(c, r));
             }
         }
-        for (int c = 0; c <= 10; c++)
+        for (int c = 0; c < TileChunk.ChunkWidth; c++)
         {
             Assert.Equal(TileType.Solid, chunk1.GetTile(c, TileChunk.FloorRow));
             for (int r = 0; r < TileChunk.FloorRow; r++)
             {
                 Assert.Equal(TileType.Empty, chunk1.GetTile(c, r));
+            }
+        }
+        for (int c = 0; c <= 10; c++)
+        {
+            Assert.Equal(TileType.Solid, chunk2.GetTile(c, TileChunk.FloorRow));
+            for (int r = 0; r < TileChunk.FloorRow; r++)
+            {
+                Assert.Equal(TileType.Empty, chunk2.GetTile(c, r));
             }
         }
     }
@@ -251,7 +261,7 @@ public class BossAndPolishV0737Tests
         Assert.Equal(90, engine.ActiveBoss.Health); // Retains HP when returning!
 
         // 4. Return to boss arena: HP bar engages and boss fires multi-directional volley (unblockable)
-        engine.Player.Position = new Vector2f(engine.ActiveBoss.MaxCameraX + 24.0f, floorTopY - 28.0f);
+        engine.Player.Position = new Vector2f(engine.ActiveBoss.ArenaLeftX + 160.0f, floorTopY - 28.0f);
         engine.Camera.SnapTo(engine.Player.Position);
         engine.Camera.ClampMaxX(engine.ActiveBoss.MaxCameraX);
         engine.Player.IsGodMode = true; // Keep player alive while verifying boss firing pattern
@@ -288,8 +298,10 @@ public class BossAndPolishV0737Tests
 
         // 4b. When player moves behind the boss's back (to its right), boss turns Right and shoots rightward toward player!
         for (int p = 0; p < engine.Projectiles.Length; p++) engine.Projectiles[p].IsActive = false;
-        engine.ActiveBoss.Position = new Vector2f(engine.ActiveBoss.MaxCameraX + 110.0f, engine.ActiveBoss.Position.Y);
+        engine.ActiveBoss.Position = new Vector2f(engine.ActiveBoss.ArenaLeftX + 220.0f, engine.ActiveBoss.Position.Y);
         engine.Player.Position = new Vector2f(engine.ActiveBoss.RightBarrierX - 24.0f, floorTopY - 36.0f);
+        engine.Camera.SnapTo(engine.Player.Position);
+        engine.Camera.ClampMaxX(engine.ActiveBoss.MaxCameraX);
         engine.ActiveBoss.ShootCooldown = 0.05f;
         engine.ActiveBoss.TelegraphTimer = 0f;
 

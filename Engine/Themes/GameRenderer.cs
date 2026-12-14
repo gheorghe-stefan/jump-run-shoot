@@ -393,8 +393,10 @@ public static class GameRenderer
             bool isUnderwater = assets.Name.Contains("Underwater", StringComparison.OrdinalIgnoreCase);
             bool isSpace = assets.Name.Contains("Space", StringComparison.OrdinalIgnoreCase);
             int dir = flipX ? 1 : -1;
-            int mouthX = flipX ? (sx + (int)boss.Width - 14) : (sx + 14);
-            int mouthY = sy + (int)(boss.Height * 0.46f);
+            int mouthX = flipX ? (sx + (int)boss.Width - 20) : (sx + 20);
+            int mouthY = boss.LastFireY > 0f
+                ? camera.WorldToScreenY(boss.LastFireY)
+                : (sy + (int)(boss.Height * 0.46f));
             bool flicker = ((int)(boss.AnimTimer * 24.0f) % 2 == 0);
 
             if (isForest)
