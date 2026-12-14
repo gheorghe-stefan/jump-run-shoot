@@ -170,6 +170,7 @@ public class BossAndPolishV0737Tests
     public void WorldGenerator_BossArenaChunks_HaveFlatFloorAndZeroPlatforms()
     {
         var gen = new WorldGenerator("BOSS_ARENA_SEED");
+        Assert.Equal(40, WorldGenerator.BossChunkInterval);
         int stage1Start = WorldGenerator.GetBossArenaStartChunk(1);
         Assert.Equal(WorldGenerator.BossChunkInterval, stage1Start);
         Assert.True(WorldGenerator.IsBossArenaChunk(stage1Start));

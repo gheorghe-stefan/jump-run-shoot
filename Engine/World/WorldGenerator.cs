@@ -24,7 +24,7 @@ public sealed class WorldGenerator
     public const int MinGroundRow = 23;
     public const int MaxGroundRow = 28;
     public const int MaxContiguousHazardWidth = 4;
-    public const int BossChunkInterval = 64;   // ~16,384 px (~5 min of normal exploration/combat) per stage boss
+    public const int BossChunkInterval = 40;   // 40 chunks = 10,240 px (~3-4 min of normal play) per stage boss
     public const int BossArenaChunkCount = 2;  // 2-chunk (512px) wide flat, platform-free arena for screen-sized giant bosses
 
     public static bool IsBossArenaChunk(int chunkIndex) =>

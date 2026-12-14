@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.7.40";
-    public const string BuildTag = "Screen-sized bosses with arena Y-framing & exact weapon/mouth muzzles, 2x Piercing damage, and Ground-Smart 3-Way Spread powerup";
+    public const string Version = "0.7.41";
+    public const string BuildTag = "Tighter boss stage spacing (every 40 chunks / 10,240 px)";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";
