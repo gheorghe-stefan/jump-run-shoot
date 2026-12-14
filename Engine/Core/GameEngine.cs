@@ -1466,10 +1466,11 @@ public sealed class GameEngine
                 TriggerAudio(AudioEvent.MonsterShoot);
             }
 
-            if (ActiveBoss.BoundingBox.Overlaps(Player.BoundingBox) && Player.InvulnerabilityTimer <= 0 && !Player.HasInvulnerabilityPowerup)
+            if (ActiveBoss.TouchHitbox.Overlaps(Player.BoundingBox) && Player.InvulnerabilityTimer <= 0 && !Player.HasInvulnerabilityPowerup)
             {
                 Player.TakeDamage(2);
-                Player.Velocity.X = -170.0f;
+                float bossMidX = ActiveBoss.Position.X + ActiveBoss.Width * 0.5f;
+                Player.Velocity.X = (Player.Position.X < bossMidX) ? -170.0f : 140.0f;
                 Player.Velocity.Y = -120.0f;
                 if (Player.Health <= 0)
                 {
@@ -1545,14 +1546,14 @@ public sealed class GameEngine
 
         TriggerAudio(AudioEvent.BossDefeated | AudioEvent.MonsterDie);
 
-        // Dramatic multi-burst explosion across the defeated giant boss body
-        for (int k = 0; k < 6; k++)
+        // Dramatic multi-burst explosion across the defeated giant (~80% screen height) boss body
+        for (int k = 0; k < 9; k++)
         {
-            float ox = (k % 3) * (ActiveBoss.Width * 0.35f);
-            float oy = (k / 3) * (ActiveBoss.Height * 0.45f);
+            float ox = (k % 3) * (ActiveBoss.Width * 0.36f);
+            float oy = (k / 3) * (ActiveBoss.Height * 0.34f);
             SpawnDeathEffect(MonsterType.HeavyGuard,
                 new Vector2f(ActiveBoss.Position.X + ox, ActiveBoss.Position.Y + oy),
-                24.0f, 24.0f, Direction.Left);
+                28.0f, 28.0f, ActiveBoss.Facing);
         }
 
         // Guaranteed victory reward drops (MedKit + bonus combat powerup) on the flat arena floor

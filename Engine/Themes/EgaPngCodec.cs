@@ -32,6 +32,34 @@ public static class EgaPngCodec
         EgaSprite Load(string fileName, int offsetX = 0, int offsetY = 0)
             => LoadThemeSprite(themeId, fileName, offsetX, offsetY);
 
+        EgaSprite[]? LoadOptionalBossFrames()
+        {
+            try
+            {
+                var frames = new System.Collections.Generic.List<EgaSprite>
+                {
+                    LoadThemeSprite(themeId, "boss_0.png", 0, 0),
+                    LoadThemeSprite(themeId, "boss_1.png", 0, 0)
+                };
+                for (int f = 2; f < 4; f++)
+                {
+                    try
+                    {
+                        frames.Add(LoadThemeSprite(themeId, $"boss_{f}.png", 0, 0));
+                    }
+                    catch
+                    {
+                        break;
+                    }
+                }
+                return frames.ToArray();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         EgaSprite[]? LoadOptionalFrameSequence(string prefix, int count, int offsetX = -5, int offsetY = 0)
         {
             try
@@ -221,7 +249,7 @@ public static class EgaPngCodec
             ItemMagnetBadge = LoadNullableOptional("badge_magnet.png", () => null),
 
             // 7. Stage Boss Sprites (optional: duke Robot, forest Dragon, underwater Whale, space Dreadnought)
-            BossSprites = LoadOptionalFrameSequence("boss", 2, offsetX: 0, offsetY: 0),
+            BossSprites = LoadOptionalBossFrames(),
             BossDisplayName = themeId switch
             {
                 "duke" => "MECHA-TITAN",

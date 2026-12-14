@@ -243,8 +243,9 @@ public static class GameRenderer
 
         if (projectile.IsBossShot)
         {
-            // Distinct glowing unblockable boss energy orb (high visibility across all 4 boss themes)
-            bool pulse = ((int)(projectile.Lifetime * 16.0f) % 2 == 0);
+            // Distinct glowing unblockable boss energy / fireballs per theme
+            bool pulse = ((int)(projectile.Lifetime * 18.0f) % 2 == 0);
+            bool isForest = assets.Name.Contains("Forest", StringComparison.OrdinalIgnoreCase);
             bool isCoolPalette = assets.ZeroGravity;
             EgaColorIndex outerCol = isCoolPalette
                 ? (pulse ? EgaColorIndex.BrightCyan : EgaColorIndex.BrightMagenta)
@@ -253,6 +254,21 @@ public static class GameRenderer
 
             int cx = screenX + 3;
             int cy = screenY + 3;
+
+            if (isForest)
+            {
+                // Blazing Dragon Fireball with trailing flickering flame tail!
+                float speed = MathF.Sqrt(projectile.Velocity.X * projectile.Velocity.X + projectile.Velocity.Y * projectile.Velocity.Y);
+                float tx = speed > 1f ? (-projectile.Velocity.X / speed) : 1f;
+                float ty = speed > 1f ? (-projectile.Velocity.Y / speed) : 0f;
+                for (int k = 3; k >= 1; k--)
+                {
+                    int ex = cx + (int)MathF.Round(tx * k * 2.5f);
+                    int ey = cy + (int)MathF.Round(ty * k * 2.5f);
+                    fb.FillCircle(ex, ey, Math.Max(1, 4 - k), k == 3 ? EgaColorIndex.Red : (pulse ? EgaColorIndex.BrightRed : EgaColorIndex.Yellow));
+                }
+            }
+
             fb.FillCircle(cx, cy, 4, EgaColorIndex.Black);
             fb.FillCircle(cx, cy, 3, outerCol);
             fb.FillRect(cx - 1, cy - 1, 3, 3, coreCol);
@@ -341,19 +357,86 @@ public static class GameRenderer
             }
         }
 
-        // 2. Boss sprite (natively faces left toward the player; flashes on hit or attack telegraph)
+        // 2. Boss sprite (natively faces left; flips right automatically when player crosses behind its back!)
         int sx = camera.WorldToScreenX(boss.Position.X);
         int sy = camera.WorldToScreenY(boss.Position.Y);
-        if (sx < -boss.Width - 16 || sx > FrameBuffer.Width + 16 || sy < -boss.Height - 16 || sy > FrameBuffer.Height + 16)
+        if (sx < -boss.Width - 24 || sx > FrameBuffer.Width + 24 || sy < -boss.Height - 24 || sy > FrameBuffer.Height + 24)
         {
             return;
         }
 
-        int frameIdx = boss.TelegraphTimer > 0f
-            ? 1
-            : (Math.Abs((int)(boss.AnimTimer * 4.5f)) % assets.BossSprites.Length);
+        bool isAttacking = boss.TelegraphTimer > 0f || boss.AttackAnimTimer > 0f;
+        int frameIdx;
+        if (isAttacking && assets.BossSprites.Length >= 4)
+        {
+            frameIdx = 3; // Dedicated roaring fire-breath / cannon-blazing attack pose
+        }
+        else if (assets.BossSprites.Length >= 3)
+        {
+            // Smooth 4-beat ping-pong cycle (0 -> 1 -> 2 -> 1) for wing flaps, swimming tail, and heavy mech stomp
+            int[] pingPong = { 0, 1, 2, 1 };
+            frameIdx = pingPong[Math.Abs((int)(boss.AnimTimer * 5.5f)) % pingPong.Length];
+        }
+        else
+        {
+            frameIdx = isAttacking ? 1 : (Math.Abs((int)(boss.AnimTimer * 4.5f)) % assets.BossSprites.Length);
+        }
+
+        bool flipX = boss.Facing == Direction.Right;
         bool hitFlash = boss.HitFlashTimer > 0f || (boss.TelegraphTimer > 0f && ((int)(boss.TelegraphTimer * 24.0f) % 2 == 0));
-        fb.DrawSprite(assets.BossSprites[frameIdx], sx, sy, flipX: false, hitFlash: hitFlash);
+        fb.DrawSprite(assets.BossSprites[frameIdx], sx, sy, flipX: flipX, hitFlash: hitFlash);
+
+        // 3. Live themed attack animation effects (e.g. roaring Dragon fire breath stream, hydro rings, plasma bursts)
+        if (isAttacking)
+        {
+            bool isForest = assets.Name.Contains("Forest", StringComparison.OrdinalIgnoreCase);
+            bool isUnderwater = assets.Name.Contains("Underwater", StringComparison.OrdinalIgnoreCase);
+            bool isSpace = assets.Name.Contains("Space", StringComparison.OrdinalIgnoreCase);
+            int dir = flipX ? 1 : -1;
+            int mouthX = flipX ? (sx + (int)boss.Width - 14) : (sx + 14);
+            int mouthY = sy + (int)(boss.Height * 0.46f);
+            bool flicker = ((int)(boss.AnimTimer * 24.0f) % 2 == 0);
+
+            if (isForest)
+            {
+                // Surging Dragon Fire-Breath Flame Stream shooting forward from jaws!
+                for (int step = 0; step < 5; step++)
+                {
+                    int fx = mouthX + dir * (6 + step * 7);
+                    int fy = mouthY + (int)MathF.Round(MathF.Sin(boss.AnimTimer * 22.0f + step * 1.1f) * (2.0f + step));
+                    int r = 6 - step / 2;
+                    fb.FillCircle(fx, fy, r + 1, EgaColorIndex.Black);
+                    fb.FillCircle(fx, fy, r, (step >= 3 || !flicker) ? EgaColorIndex.BrightRed : EgaColorIndex.Yellow);
+                    if (step < 3 && r > 2)
+                    {
+                        fb.FillCircle(fx, fy, r - 2, step == 0 ? EgaColorIndex.BrightWhite : EgaColorIndex.Yellow);
+                    }
+                }
+            }
+            else if (isUnderwater)
+            {
+                // Expanding Hydro-Sonic Whale Shockwave Rings
+                int ringR = 6 + (int)(MathF.Abs(MathF.Sin(boss.AnimTimer * 18.0f)) * 10.0f);
+                fb.DrawCircle(mouthX + dir * 6, mouthY, ringR, flicker ? EgaColorIndex.BrightCyan : EgaColorIndex.BrightWhite);
+                if (ringR > 3) fb.DrawCircle(mouthX + dir * 6, mouthY, ringR - 3, EgaColorIndex.Cyan);
+            }
+            else if (isSpace)
+            {
+                // Blazing Mothership Plasma Charge Starburst
+                int blastR = 7 + (flicker ? 3 : 0);
+                fb.FillCircle(mouthX + dir * 4, mouthY + 6, blastR, EgaColorIndex.BrightCyan);
+                fb.FillCircle(mouthX + dir * 4, mouthY + 6, blastR - 3, EgaColorIndex.BrightWhite);
+                fb.DrawSparkle(mouthX + dir * (blastR + 4), mouthY + 6, EgaColorIndex.BrightMagenta);
+            }
+            else
+            {
+                // Duke Mecha-Robot Twin Cannon Muzzle Cross-Flashes
+                int flashR = flicker ? 9 : 6;
+                fb.DrawHLine(mouthX + dir * 2 - flashR, mouthY + 8, flashR * 2, EgaColorIndex.Yellow);
+                fb.DrawVLine(mouthX + dir * 2, mouthY + 8 - flashR, flashR * 2, EgaColorIndex.BrightRed);
+                fb.FillCircle(mouthX + dir * 2, mouthY + 8, 3, EgaColorIndex.BrightWhite);
+            }
+        }
     }
 
     /// <summary>
@@ -364,9 +447,9 @@ public static class GameRenderer
     {
         if (!boss.IsActive || !boss.IsEngagedOnScreen || boss.MaxHealth <= 0) return;
 
-        const int barBoxX = 16;
+        const int barBoxX = 8;
         const int barBoxY = 183;
-        const int barBoxW = 288;
+        const int barBoxW = 304;
         const int barBoxH = 15;
 
         fb.DrawBeveledBox(barBoxX, barBoxY, barBoxW, barBoxH,
@@ -375,12 +458,13 @@ public static class GameRenderer
         string label = string.IsNullOrEmpty(assets.BossDisplayName)
             ? $"S{boss.Stage} BOSS"
             : $"S{boss.Stage} {assets.BossDisplayName}";
-        if (label.Length > 14) label = label.Substring(0, 14);
+        if (label.Length > 13) label = label.Substring(0, 13);
         fb.DrawText(barBoxX + 4, barBoxY + 4, label, EgaColorIndex.Yellow);
 
+        string hpText = $"{boss.Health}/{boss.MaxHealth}";
+        int hpTextW = hpText.Length * 8 + 4;
         int meterX = barBoxX + 4 + label.Length * 8 + 4;
-        int hpTextW = 40; // e.g. "50/50"
-        int meterW = Math.Max(40, (barBoxX + barBoxW - 6 - hpTextW) - meterX);
+        int meterW = Math.Max(36, (barBoxX + barBoxW - 4 - hpTextW) - meterX);
         int meterY = barBoxY + 4;
         int meterH = 7;
 
@@ -399,7 +483,6 @@ public static class GameRenderer
             fb.DrawHLine(meterX + 1, meterY + 1, fillW, EgaColorIndex.BrightWhite);
         }
 
-        string hpText = $"{boss.Health:D2}/{boss.MaxHealth:D2}";
         fb.DrawText(barBoxX + barBoxW - hpText.Length * 8 - 4, barBoxY + 4, hpText, EgaColorIndex.BrightWhite);
     }
 

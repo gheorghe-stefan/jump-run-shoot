@@ -12,8 +12,8 @@ namespace JumpRunShoot.Engine.Entities;
 /// </summary>
 public sealed class BossEntity
 {
-    public const int BaseHealth = 50;
-    public const int HealthPerStageStep = 15;
+    public const int BaseHealth = 100;
+    public const int HealthPerStageStep = 25;
 
     public bool IsActive;
     public int Stage = 1;
@@ -26,8 +26,9 @@ public sealed class BossEntity
 
     public Vector2f Position;
     public Vector2f Velocity;
-    public float Width = 72.0f;
-    public float Height = 72.0f;
+    public Direction Facing = Direction.Left;
+    public float Width = 128.0f;
+    public float Height = 144.0f;
     public bool IsFloating;
     public int Health;
     public int MaxHealth;
@@ -35,10 +36,19 @@ public sealed class BossEntity
     public float HitFlashTimer;
     public float ShootCooldown;
     public float TelegraphTimer;
+    public float AttackAnimTimer;
     public int VolleyCounter;
     public bool IsEngagedOnScreen;
 
+    /// <summary>Full giant boss silhouette hitbox for player shots.</summary>
     public AABB BoundingBox => new(Position.X, Position.Y, Width, Height);
+
+    /// <summary>Slightly inset core body hitbox so dodging past outer wing/tail/flame tips feels fair.</summary>
+    public AABB TouchHitbox => new(
+        Position.X + Width * 0.14f,
+        Position.Y + Height * 0.12f,
+        Width * 0.72f,
+        Height * 0.80f);
 
     public static int CalculateMaxHealth(int stage) => BaseHealth + Math.Max(0, stage - 1) * HealthPerStageStep;
 
@@ -54,12 +64,14 @@ public sealed class BossEntity
         FloorY = 0f;
         Position = Vector2f.Zero;
         Velocity = Vector2f.Zero;
+        Facing = Direction.Left;
         Health = 0;
         MaxHealth = BaseHealth;
         AnimTimer = 0f;
         HitFlashTimer = 0f;
         ShootCooldown = 1.5f;
         TelegraphTimer = 0f;
+        AttackAnimTimer = 0f;
         VolleyCounter = 0;
         IsEngagedOnScreen = false;
     }
@@ -85,6 +97,7 @@ public sealed class BossEntity
         Width = spriteWidth;
         Height = spriteHeight;
         IsFloating = isFloating;
+        Facing = Direction.Left;
 
         MaxHealth = CalculateMaxHealth(Stage);
         Health = MaxHealth;
@@ -92,16 +105,17 @@ public sealed class BossEntity
         HitFlashTimer = 0f;
         ShootCooldown = 1.4f;
         TelegraphTimer = 0f;
+        AttackAnimTimer = 0f;
         VolleyCounter = 0;
         IsEngagedOnScreen = true;
 
-        float startX = RightBarrierX - Width - 12.0f;
+        float startX = RightBarrierX - Width - 14.0f;
         float startY = isFloating
-            ? FloorY - 102.0f
+            ? FloorY - Height - 24.0f
             : FloorY - Height;
 
         Position = new Vector2f(startX, startY);
-        Velocity = new Vector2f(-24.0f, 0f);
+        Velocity = new Vector2f(-22.0f, 0f);
     }
 
     public void AdaptToTheme(float spriteWidth, float spriteHeight, bool isFloating)
@@ -116,9 +130,9 @@ public sealed class BossEntity
         }
         else
         {
-            Position.Y = Math.Clamp(Position.Y, FloorY - 150.0f, FloorY - Height - 12.0f);
+            Position.Y = Math.Clamp(Position.Y, FloorY - 164.0f, FloorY - Height - 8.0f);
         }
-        float maxBossX = RightBarrierX - Width - 6.0f;
+        float maxBossX = RightBarrierX - Width - 8.0f;
         if (Position.X > maxBossX) Position.X = maxBossX;
     }
 
@@ -134,8 +148,8 @@ public sealed class BossEntity
     }
 
     /// <summary>
-    /// Updates boss patrol/gliding motion and periodic multi-directional attack volleys.
-    /// Returns the number of projectiles spawned into <paramref name="outPositions"/> / <paramref name="outVelocities"/>.
+    /// Updates boss patrol/gliding motion, tracks the player's side (turning around if the player
+    /// slips behind its back!), and emits periodic 360-degree multi-directional attack volleys.
     /// </summary>
     public int Update(
         float dt,
@@ -149,34 +163,50 @@ public sealed class BossEntity
 
         AnimTimer += dt;
         if (HitFlashTimer > 0f) HitFlashTimer = MathF.Max(0f, HitFlashTimer - dt);
+        if (AttackAnimTimer > 0f) AttackAnimTimer = MathF.Max(0f, AttackAnimTimer - dt);
 
         // Temporary HP bar & active shooting engage while the boss arena is on/near screen.
         // If player retreats far left to gather health/powerups, boss pauses firing and hides HUD bar until player returns.
         IsEngagedOnScreen = (cameraX + viewportWidth >= Position.X - 48.0f) && (cameraX <= RightBarrierX + 32.0f);
 
-        float patrolMinX = MaxCameraX + 168.0f;
-        float patrolMaxX = RightBarrierX - Width - 8.0f;
-        if (patrolMinX > patrolMaxX) patrolMinX = patrolMaxX;
+        // Turn to face the player whenever they cross behind the boss's back (with 12px hysteresis deadzone)
+        float bossCenterX = Position.X + Width * 0.5f;
+        float playerCenterX = playerPos.X + PlayerEntity.BoxOffset.X + PlayerEntity.BoxWidth * 0.5f;
+        if (playerCenterX > bossCenterX + 12.0f)
+        {
+            Facing = Direction.Right;
+        }
+        else if (playerCenterX < bossCenterX - 12.0f)
+        {
+            Facing = Direction.Left;
+        }
+
+        float patrolMinX = MaxCameraX + 116.0f;
+        float patrolMaxX = RightBarrierX - Width - 12.0f;
+        if (patrolMinX > patrolMaxX)
+        {
+            patrolMinX = patrolMaxX;
+        }
 
         float stageSpeedBoost = 1.0f + MathF.Min(0.45f, (Stage - 1) * 0.12f);
 
         if (IsFloating)
         {
-            // Zero-gravity boss (Whale / Dreadnought): smooth sinusoidal vertical & horizontal glide
+            // Zero-gravity giant boss (Whale / Dreadnought): smooth sinusoidal glide across screen height
             float midX = (patrolMinX + patrolMaxX) * 0.5f;
-            float ampX = MathF.Max(10.0f, (patrolMaxX - patrolMinX) * 0.5f);
-            float minY = FloorY - 146.0f;
-            float maxY = FloorY - Height - 12.0f;
+            float ampX = MathF.Max(8.0f, (patrolMaxX - patrolMinX) * 0.5f);
+            float minY = FloorY - MathF.Max(Height + 10.0f, 162.0f);
+            float maxY = FloorY - Height - 6.0f;
             float midY = (minY + maxY) * 0.5f;
-            float ampY = MathF.Max(12.0f, (maxY - minY) * 0.5f);
+            float ampY = MathF.Max(6.0f, (maxY - minY) * 0.5f);
 
-            Position.X = midX + MathF.Sin(AnimTimer * 0.9f * stageSpeedBoost) * ampX;
-            Position.Y = midY + MathF.Sin(AnimTimer * 1.45f * stageSpeedBoost) * ampY;
+            Position.X = midX + MathF.Sin(AnimTimer * 0.85f * stageSpeedBoost) * ampX;
+            Position.Y = midY + MathF.Sin(AnimTimer * 1.35f * stageSpeedBoost) * ampY;
         }
         else
         {
-            // Grounded boss (Mecha-Robot / Forest Dragon): steady stomp patrol along flat floor
-            float moveSpeed = 24.0f * stageSpeedBoost;
+            // Grounded giant boss (Mecha-Robot / Forest Dragon): steady stomp patrol along flat floor
+            float moveSpeed = 20.0f * stageSpeedBoost;
             if (MathF.Abs(Velocity.X) < 1.0f) Velocity.X = -moveSpeed;
             Position.X += Velocity.X * dt;
             if (Position.X <= patrolMinX)
@@ -205,6 +235,7 @@ public sealed class BossEntity
             if (TelegraphTimer <= 0f)
             {
                 TelegraphTimer = 0f;
+                AttackAnimTimer = 0.45f;
                 return EmitMultiDirectionalVolley(playerPos, outPositions, outVelocities);
             }
             return 0;
@@ -215,7 +246,7 @@ public sealed class BossEntity
         {
             float baseInterval = MathF.Max(1.05f, 1.80f - (Stage - 1) * 0.14f);
             ShootCooldown = baseInterval;
-            TelegraphTimer = 0.26f;
+            TelegraphTimer = 0.30f;
         }
 
         return 0;
@@ -225,24 +256,35 @@ public sealed class BossEntity
     {
         VolleyCounter++;
 
-        // Origin near boss front/mouth/cannon facing left
-        float muzzleX = Position.X + 4.0f;
-        float muzzleY = Position.Y + Height * 0.44f;
+        float bossCenterX = Position.X + Width * 0.5f;
+        float playerCenterX = playerPos.X + PlayerEntity.BoxOffset.X + PlayerEntity.BoxWidth * 0.5f;
+        float playerCenterY = playerPos.Y + 12.0f;
 
-        // Aim center angle toward player (clamped to leftward cone so shots always sweep into the arena)
-        float dx = (playerPos.X + 8.0f) - muzzleX;
-        float dy = (playerPos.Y + 12.0f) - muzzleY;
-        float aimAngle = MathF.Atan2(dy, MathF.Min(-24.0f, dx));
-        // Clamp aim angle within [-50°, +50°] around straight left (PI)
-        float relAngle = aimAngle > 0 ? (aimAngle - MathF.PI) : (aimAngle + MathF.PI);
-        relAngle = Math.Clamp(relAngle, -0.70f, 0.70f);
-        float centerAngle = MathF.PI + relAngle;
+        // Immediately orient toward player even if they just slipped behind the boss's back
+        if (playerCenterX > bossCenterX) Facing = Direction.Right;
+        else if (playerCenterX < bossCenterX) Facing = Direction.Left;
 
-        // Alternate between 3-way tight aimed spread and 5-way wide multi-directional fan
+        // Muzzle / dragon jaws / main bow cannon on the currently facing side
+        float muzzleX = Facing == Direction.Right
+            ? Position.X + Width - 14.0f
+            : Position.X + 14.0f;
+        float muzzleY = Position.Y + Height * 0.46f;
+
+        // Full 360-degree tracking aim directly toward the player (front, above, below, OR behind!)
+        float dx = playerCenterX - muzzleX;
+        float dy = playerCenterY - muzzleY;
+        if (MathF.Abs(dx) < 1.0f && MathF.Abs(dy) < 1.0f)
+        {
+            dx = Facing == Direction.Right ? 1.0f : -1.0f;
+            dy = 0.0f;
+        }
+        float centerAngle = MathF.Atan2(dy, dx);
+
+        // Alternate between symmetric 4-way and 5-way multi-directional fans (±0.72 rad) so volleys ALWAYS sweep both skyward and groundward in any 360° direction
         bool wideFan = (VolleyCounter % 2 == 0);
         ReadOnlySpan<float> offsets = wideFan
-            ? stackalloc float[] { -0.62f, -0.31f, 0.0f, 0.31f, 0.62f }
-            : stackalloc float[] { -0.38f, 0.0f, 0.38f };
+            ? stackalloc float[] { -0.76f, -0.38f, 0.0f, 0.38f, 0.76f }
+            : stackalloc float[] { -0.72f, -0.24f, 0.24f, 0.72f };
 
         float speed = 138.0f + MathF.Min(36.0f, (Stage - 1) * 8.0f);
         int count = Math.Min(offsets.Length, Math.Min(outPositions.Length, outVelocities.Length));
