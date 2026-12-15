@@ -490,7 +490,7 @@ public class DefaultThemeRenderingTests
         var expectedCounts = new (string Folder, int Count)[]
         {
             ("duke", 51),
-            ("forest", 51),
+            ("forest", 52),
             ("underwater", 49),
             ("space", 49),
             ("polar", 59),
@@ -503,7 +503,7 @@ public class DefaultThemeRenderingTests
             Assert.Equal(expectedCount, pngFiles.Length);
         }
 
-        // Verify PNG decode from disk reproduces exact pixel indices & transparency
+        // Verify PNG decode from disk produces valid 24x24 EGA indices & transparency matching embedded resource
         using var fs = System.IO.File.OpenRead(System.IO.Path.Combine(themesRoot, "forest", "player_idle.png"));
         var decoded = EgaPngCodec.LoadPng(fs, offsetX: -5);
         Assert.Equal(ForestHunterTheme.StaticAssets.PlayerIdle.Width, decoded.Width);

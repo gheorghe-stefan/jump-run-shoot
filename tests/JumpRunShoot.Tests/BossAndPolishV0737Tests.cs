@@ -388,9 +388,9 @@ public class BossAndPolishV0737Tests
         Assert.Equal(2, droid.Health);
 
         // Fire one piercing shot -> must carry Damage == 2 and one-shot the 2-HP droid!
-        engine.Input.HandleKeyDown("KeyX");
+        engine.Input.HandleKeyDown("AltLeft");
         engine.Update(1.0f / 60.0f);
-        engine.Input.HandleKeyUp("KeyX");
+        engine.Input.HandleKeyUp("AltLeft");
 
         int firedDamage = 0;
         for (int p = 0; p < engine.Projectiles.Length; p++)
@@ -435,9 +435,9 @@ public class BossAndPolishV0737Tests
         engine.Player.Facing = Direction.Right;
         for (int p = 0; p < engine.Projectiles.Length; p++) engine.Projectiles[p].IsActive = false;
 
-        engine.Input.HandleKeyDown("KeyX");
+        engine.Input.HandleKeyDown("AltLeft");
         engine.Update(1.0f / 60.0f);
-        engine.Input.HandleKeyUp("KeyX");
+        engine.Input.HandleKeyUp("AltLeft");
 
         var groundedShots = new List<Projectile>();
         for (int p = 0; p < engine.Projectiles.Length; p++)
@@ -464,9 +464,9 @@ public class BossAndPolishV0737Tests
         engine.Player.ShootCooldown = 0f;
         for (int p = 0; p < engine.Projectiles.Length; p++) engine.Projectiles[p].IsActive = false;
 
-        engine.Input.HandleKeyDown("KeyX");
+        engine.Input.HandleKeyDown("AltLeft");
         engine.Update(1.0f / 60.0f);
-        engine.Input.HandleKeyUp("KeyX");
+        engine.Input.HandleKeyUp("AltLeft");
 
         var spaceShots = new List<Projectile>();
         for (int p = 0; p < engine.Projectiles.Length; p++)

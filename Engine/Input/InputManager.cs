@@ -32,7 +32,7 @@ public sealed class InputManager : IInputSource
     {
         _keyMap.Clear();
 
-        // Classic Apogee DOS Bindings
+        // Unified Classic Controls (Arrows + Ctrl + Alt + Shift + P; S/M audio hotkeys handled in UI)
         BindKey("ControlLeft", GameAction.Jump);
         BindKey("ControlRight", GameAction.Jump);
         BindKey("AltLeft", GameAction.Shoot);
@@ -43,19 +43,6 @@ public sealed class InputManager : IInputSource
         BindKey("ArrowRight", GameAction.MoveRight);
         BindKey("ArrowUp", GameAction.MoveUp);
         BindKey("ArrowDown", GameAction.MoveDown);
-
-        // Modern / Laptop Fallbacks
-        BindKey("Space", GameAction.Jump);
-        BindKey("KeyZ", GameAction.Jump);
-        BindKey("KeyX", GameAction.Shoot);
-        BindKey("KeyJ", GameAction.Shoot);
-        BindKey("KeyK", GameAction.Run);
-        BindKey("KeyA", GameAction.MoveLeft);
-        BindKey("KeyD", GameAction.MoveRight);
-        BindKey("KeyW", GameAction.MoveUp);
-        BindKey("KeyS", GameAction.MoveDown);
-
-        // Pause (Strictly P key)
         BindKey("KeyP", GameAction.Pause);
     }
 

@@ -193,6 +193,14 @@ public sealed class GameEngine
     public bool IsPaused { get; set; } = false;
     public bool IsGameOver { get; private set; } = false;
     public bool CheatsEnabled { get; set; } = false;
+    public bool IsCheatPopupOpen { get; set; } = false;
+
+    public void ActivateCheats(bool showPopup = true)
+    {
+        CheatsEnabled = true;
+        IsCheatPopupOpen = showPopup;
+        ShowNotification("CHEAT MODE ENABLED! [G] [F] [N] [U] [H] [K]", 3.5f, EgaColorIndex.Yellow);
+    }
     public string PlayerName { get; set; } = "Unknown";
     public string DeathMessage { get; private set; } = string.Empty;
     public int Fps { get; set; } = 60;
@@ -656,6 +664,27 @@ public sealed class GameEngine
             SpawnMonster(mType, new Vector2f(mx, my), platformY: pY, bonusHealth: bonusHealth);
         }
 
+        // 1b. High-altitude sky patrols (rows 2..6) using an independent salted RNG stream
+        // so flyers cruising along the top of the screen still face airborne threats!
+        if (chunkIndex >= 2)
+        {
+            var skyRng = new DeterministicRandom($"{CurrentSeed}:SKY_DRONES:{chunkIndex}");
+            if (skyRng.NextBool(0.65f))
+            {
+                for (int attempt = 0; attempt < 6; attempt++)
+                {
+                    int localCol = skyRng.NextInt(2, TileChunk.ChunkWidth - 2);
+                    int skyRow = skyRng.NextInt(2, 6);
+                    if (chunk.GetTile(localCol, skyRow) == TileType.Empty &&
+                        chunk.GetTile(localCol, skyRow + 1) == TileType.Empty)
+                    {
+                        SpawnMonster(MonsterType.HoverDrone, new Vector2f(chunkWorldX + localCol * ts, skyRow * ts), platformY: 0, bonusHealth: bonusHealth);
+                        break;
+                    }
+                }
+            }
+        }
+
         // 2. Deterministic Pickups: scale frequency and supply with chunkIndex as monster density and difficulty escalate
         int minPickups = Math.Clamp(2 + chunkIndex / 2, 2, 8);
         int maxPickups = Math.Clamp(4 + (chunkIndex * 2) / 3, 4, 12);
@@ -1022,6 +1051,16 @@ public sealed class GameEngine
     public void Update(float dt)
     {
         Input.AdvanceFrame();
+
+        // Cheat Mode Guide Popup: pauses gameplay safely until user presses Enter
+        if (IsCheatPopupOpen)
+        {
+            if (Input.IsKeyJustPressed("Enter") || Input.IsKeyJustPressed("NumpadEnter") || Input.IsKeyJustPressed("Escape"))
+            {
+                IsCheatPopupOpen = false;
+            }
+            return;
+        }
 
         if (IsGameOver)
         {
@@ -1941,6 +1980,23 @@ public sealed class GameEngine
 
             const string prompt = "PRESS ANY KEY TO RESPAWN";
             FrameBuffer.DrawText((320 - prompt.Length * 8) / 2, 126, prompt, EgaColorIndex.BrightCyan);
+        }
+        else if (IsCheatPopupOpen)
+        {
+            FrameBuffer.DrawBeveledBox(28, 28, 264, 144, EgaPalette.GetRgba(EgaColorIndex.Black),
+                EgaPalette.GetRgba(EgaColorIndex.Yellow), EgaPalette.GetRgba(EgaColorIndex.Brown));
+
+            const string cTitle = "* CHEAT MODE UNLOCKED *";
+            FrameBuffer.DrawText((320 - cTitle.Length * 8) / 2, 36, cTitle, EgaColorIndex.Yellow);
+            FrameBuffer.DrawText(40, 54, "[G] GOD MODE (INVULNERABLE)", EgaColorIndex.BrightCyan);
+            FrameBuffer.DrawText(40, 68, "[F] FLY MODE (4-WAY FLIGHT)", EgaColorIndex.BrightCyan);
+            FrameBuffer.DrawText(40, 82, "[N] NOCLIP (PASS WALLS)", EgaColorIndex.BrightCyan);
+            FrameBuffer.DrawText(40, 96, "[U] ALL POWERUPS ACTIVE", EgaColorIndex.BrightGreen);
+            FrameBuffer.DrawText(40, 110, "[H] FULL HEALTH RESTORE", EgaColorIndex.BrightRed);
+            FrameBuffer.DrawText(40, 124, "[K] SCREEN NUKE (CLEAR FOES)", EgaColorIndex.BrightMagenta);
+
+            const string cClose = "PRESS [ENTER] TO CONTINUE";
+            FrameBuffer.DrawText((320 - cClose.Length * 8) / 2, 150, cClose, EgaColorIndex.BrightWhite);
         }
         else if (IsPaused)
         {

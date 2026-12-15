@@ -187,7 +187,7 @@ public sealed class MonsterEntity
                 float baseSpeed = Type switch
                 {
                     MonsterType.MechaHound => IsAlerted ? 125.0f : 70.0f,
-                    MonsterType.HeavyGuard => heavyGuardMeleeOnly ? (IsAlerted ? 58.0f : 34.0f) : 22.0f,
+                    MonsterType.HeavyGuard => heavyGuardMeleeOnly ? (IsAlerted ? 74.0f : 34.0f) : 22.0f,
                     _ => 35.0f
                 };
 
@@ -231,12 +231,12 @@ public sealed class MonsterEntity
                                 TurnCooldown = 0.20f;
                             }
                         }
-                        Velocity.X = Facing == Direction.Right ? 58.0f : -58.0f;
-                        AnimTimer += dt * 0.6f; // Faster claw-snapping cadence while charging
+                        Velocity.X = Facing == Direction.Right ? 74.0f : -74.0f;
+                        AnimTimer += dt * 1.1f; // Fast aggressive pincer-snapping cadence while charging at player!
                     }
                     else if (IsAlerted)
                     {
-                        Velocity.X = Facing == Direction.Right ? 58.0f : -58.0f;
+                        Velocity.X = Facing == Direction.Right ? 74.0f : -74.0f;
                     }
                 }
 
@@ -350,8 +350,24 @@ public sealed class MonsterEntity
                     Position.X = nextHoverX;
                 }
 
-                // Frame-rate-independent hover oscillation bounded cleanly between ceiling and floor/platforms
-                float nextY = Position.Y - MathF.Sin(AnimTimer * 3.5f) * 14.0f * dt;
+                // Frame-rate-independent hover oscillation + diagonal vertical tracking in zero-G/flight modes
+                // so flying players (Underwater, Space, Butterfly, Fly) are actively pursued onto their Y lane!
+                float verticalTrackVel = 0.0f;
+                if (!isGravityMode)
+                {
+                    float distPlayerX = MathF.Abs((playerPos.X + 8.0f) - (Position.X + Width * 0.5f));
+                    float dyPlayer = (playerPos.Y + 8.0f) - (Position.Y + Height * 0.5f);
+                    if (distPlayerX < 145.0f && MathF.Abs(dyPlayer) < 120.0f)
+                    {
+                        IsAlerted = true;
+                        if (MathF.Abs(dyPlayer) > 6.0f)
+                        {
+                            verticalTrackVel = MathF.Sign(dyPlayer) * 30.0f;
+                        }
+                    }
+                }
+
+                float nextY = Position.Y + (verticalTrackVel - MathF.Sin(AnimTimer * 3.5f) * 14.0f) * dt;
                 int bodyMinCol = (int)MathF.Floor((Position.X + 0.5f) / ts);
                 int bodyMaxCol = (int)MathF.Floor((Position.X + Width - 0.5f) / ts);
 

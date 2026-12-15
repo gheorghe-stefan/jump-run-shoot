@@ -313,23 +313,6 @@ public class SpawnAndCheatsTests
         engine.Update(0.016f);
         Assert.Equal(0, engine.Player.Velocity.Y);
 
-        // When pressing 'W' (MoveUp), player moves upwards (Velocity.Y < 0)
-        engine.Input.HandleKeyDown("KeyW");
-        engine.Update(0.016f);
-        Assert.True(engine.Player.Velocity.Y < 0, "Flying player should ascend on KeyW");
-
-        // When releasing 'W', velocity.Y stops and hovers
-        engine.Input.HandleKeyUp("KeyW");
-        engine.Update(0.016f);
-        Assert.Equal(0, engine.Player.Velocity.Y);
-
-        // When pressing 'S' (MoveDown), player moves downwards (Velocity.Y > 0)
-        engine.Input.HandleKeyDown("KeyS");
-        engine.Update(0.016f);
-        Assert.True(engine.Player.Velocity.Y > 0, "Flying player should descend on KeyS");
-        engine.Input.HandleKeyUp("KeyS");
-        engine.Update(0.016f);
-
         // Arrows support: ArrowUp ascends, ArrowDown descends, ArrowLeft/Right moves horizontally
         engine.Input.HandleKeyDown("ArrowUp");
         engine.Update(0.016f);
@@ -401,7 +384,7 @@ public class SpawnAndCheatsTests
         engine.Input.HandleKeyUp("KeyF");
 
         // Fly upwards towards ceiling for 50 frames
-        engine.Input.HandleKeyDown("KeyW");
+        engine.Input.HandleKeyDown("ArrowUp");
         for (int i = 0; i < 50; i++) engine.Update(0.016f);
 
         // Player must not exceed or penetrate the top world ceiling (Position.Y + BoxOffset.Y >= 0)
@@ -422,7 +405,7 @@ public class SpawnAndCheatsTests
         engine.Grid.SetTile(playerCol + 1, playerRow + 1, TileType.Solid);
 
         // Without noclip: walking right is stopped at the wall
-        engine.Input.HandleKeyDown("KeyD");
+        engine.Input.HandleKeyDown("ArrowRight");
         for (int i = 0; i < 40; i++) engine.Update(0.016f);
         float stoppedX = engine.Player.Position.X;
         // Verify stopped at the wall
@@ -752,13 +735,13 @@ public class SpawnAndCheatsTests
         // Place a solid brick 4 tiles directly above the player at row 16
         engine.Grid.SetTile(playerCol, 16, TileType.Solid);
 
-        // Fly UP (KeyW) for 40 frames
-        engine.Input.HandleKeyDown("KeyW");
+        // Fly UP (ArrowUp) for 40 frames
+        engine.Input.HandleKeyDown("ArrowUp");
         for (int i = 0; i < 40; i++)
         {
             engine.Update(0.016f);
         }
-        engine.Input.HandleKeyUp("KeyW");
+        engine.Input.HandleKeyUp("ArrowUp");
 
         // Player should fly right through row 16 (Y = 256) and end up higher (lower Y, e.g. row 12 or above)
         float row16Top = 16 * PhysicsConstants.TileSize;
@@ -783,13 +766,13 @@ public class SpawnAndCheatsTests
         // Place a solid brick 2 tiles directly below the player at row 16 (Y = 256..272)
         engine.Grid.SetTile(playerCol, 16, TileType.Solid);
 
-        // Fly DOWN (KeyS) for 50 frames (travels ~85px to Y ~309)
-        engine.Input.HandleKeyDown("KeyS");
+        // Fly DOWN (ArrowDown) for 50 frames (travels ~85px to Y ~309)
+        engine.Input.HandleKeyDown("ArrowDown");
         for (int i = 0; i < 50; i++)
         {
             engine.Update(0.016f);
         }
-        engine.Input.HandleKeyUp("KeyS");
+        engine.Input.HandleKeyUp("ArrowDown");
 
         // Player should fly right through row 16 and end up below it (Y > row 16 bottom, 272)
         float row16Bottom = (16 + 1) * PhysicsConstants.TileSize;

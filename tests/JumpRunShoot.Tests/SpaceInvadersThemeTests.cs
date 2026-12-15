@@ -36,9 +36,7 @@ public class SpaceInvadersThemeTests
         string repoRoot = FindRepoRoot();
         string targetDir = Path.Combine(repoRoot, "wwwroot", "themes", "space");
 
-        EgaPngCodec.ExportThemePackToDirectory(bakedPack, targetDir);
-
-        // 2. Verify all 42 expected PNG files exist
+        // 2. Verify all 43 expected sculpted PNG files exist on disk (never overwrite with procedural fallback)
         string[] expectedFiles =
         {
             "bg_far.png", "bg_mid.png", "bg_near.png",
@@ -121,15 +119,15 @@ public class SpaceInvadersThemeTests
 
         var input = new InputManager();
 
-        // 1. Upward Flight (W / Up)
-        input.HandleKeyDown("KeyW");
+        // 1. Upward Flight (Up arrow)
+        input.HandleKeyDown("ArrowUp");
         input.AdvanceFrame();
         player.Update(0.016f, input, engine.Grid);
         Assert.True(player.Velocity.Y < 0, "Moving up in starfighter should give negative Y velocity.");
 
-        // 2. Downward Flight (S / Down)
+        // 2. Downward Flight (Down arrow)
         input.Reset();
-        input.HandleKeyDown("KeyS");
+        input.HandleKeyDown("ArrowDown");
         input.AdvanceFrame();
         player.Update(0.016f, input, engine.Grid);
         Assert.True(player.Velocity.Y > 0, "Moving down in starfighter should give positive Y velocity.");
@@ -160,7 +158,7 @@ public class SpaceInvadersThemeTests
 
         float initialX = player.Position.X;
         var input = new InputManager();
-        input.HandleKeyDown("KeyD");
+        input.HandleKeyDown("ArrowRight");
         input.AdvanceFrame();
 
         // Run update towards the solid tile

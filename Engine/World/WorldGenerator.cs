@@ -161,6 +161,9 @@ public sealed class WorldGenerator
         // plus extra shootable crate clusters using an independent deterministic RNG stream
         TryAddCrouchCrawlwayAndExtraCrates(chunk, floorRows);
 
+        // Add overhead sky bulkheads & vertical crate-gates (prevents flying over the entire level at row 0..4!)
+        TryAddSkyBulkheadsAndCrateGates(chunk, floorRows);
+
         return chunk;
     }
 
@@ -1240,6 +1243,119 @@ public sealed class WorldGenerator
             {
                 chunk.SetTile(c, r - 1, TileType.Crate);
                 extraUpper++;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Prevents players in zero-gravity modes (Underwater, Space, Butterfly) from cheesing levels by flying
+    /// endlessly along the top ceiling (rows 0..4). Drops solid overhead sky bulkheads and alternating
+    /// upper-sky vertical partition walls with shootable crate doorways, forcing vertical up/down weaving while
+    /// preserving >= 2 clear headroom tiles above every elevated deck, outpost, crouch tunnel, and ground floor
+    /// so gravity platforming and AutoPilot stay 100% smooth and reachable.
+    /// Uses an independent salted RNG stream so existing chunk layouts remain stable.
+    /// </summary>
+    private void TryAddSkyBulkheadsAndCrateGates(TileChunk chunk, int[] floorRows)
+    {
+        if (chunk.ChunkIndex < 2) return;
+
+        var rng = CreateChunkRng(chunk.ChunkIndex, 0xD1E4_72A9_3C58_B01FUL);
+
+        static int FindHighestStructureRow(TileChunk ch, int[] floors, int cMin, int cMax)
+        {
+            int highest = TileChunk.ChunkHeight;
+            for (int c = Math.Max(0, cMin); c <= Math.Min(TileChunk.ChunkWidth - 1, cMax); c++)
+            {
+                if (floors[c] < highest) highest = floors[c];
+                for (int r = 1; r < floors[c]; r++)
+                {
+                    if (ch.GetTile(c, r) != TileType.Empty)
+                    {
+                        if (r < highest) highest = r;
+                        break;
+                    }
+                }
+            }
+            return highest;
+        }
+
+        static bool HasGroundSolidObstruction(TileChunk ch, int[] floors, int cMin, int cMax)
+        {
+            for (int c = Math.Max(0, cMin); c <= Math.Min(TileChunk.ChunkWidth - 1, cMax); c++)
+            {
+                int f = floors[c];
+                if (f >= 2 && (ch.GetTile(c, f - 1) == TileType.Solid || ch.GetTile(c, f - 2) == TileType.Solid))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Every ~2-3 chunks, drop a solid overhead sky bulkhead from row 0 down into the open upper sky,
+        // blocking top-ceiling flight and forcing flyers to dive down into the main combat playfield!
+        bool placeOverheadBulkhead = (chunk.ChunkIndex % 3 == 2) || rng.NextBool(0.35f);
+        if (placeOverheadBulkhead)
+        {
+            int width = rng.NextInt(2, 4); // 2-3 tiles wide
+            int startCol = rng.NextInt(3, TileChunk.ChunkWidth - width - 3);
+
+            // Try up to 4 candidate column positions if the first sits over a crouch roof or high deck
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                int col = 3 + ((startCol - 3 + attempt * 3) % Math.Max(1, TileChunk.ChunkWidth - width - 5));
+                if (HasGroundSolidObstruction(chunk, floorRows, col, col + width - 1)) continue;
+
+                int highestStructure = FindHighestStructureRow(chunk, floorRows, col - 1, col + width);
+                // Keep >= 5 tiles above any platform/floor below (4 full empty rows = 64px jump clearance!)
+                int maxDropRow = Math.Min(15, highestStructure - 5);
+                if (maxDropRow < 7) continue;
+
+                int minDropRow = Math.Min(10, maxDropRow);
+                int dropRow = rng.NextInt(minDropRow, maxDropRow + 1);
+
+                for (int c = col; c < col + width; c++)
+                {
+                    for (int r = 0; r <= dropRow; r++)
+                    {
+                        chunk.SetTile(c, r, TileType.Solid);
+                    }
+                }
+                break;
+            }
+        }
+
+        // Every 4th chunk, build an upper-to-mid sky vertical partition gate with a 2-tile shootable crate doorway,
+        // forcing flying players to either blast through the sky crates or dive into the lower playfield!
+        if (chunk.ChunkIndex % 4 == 3)
+        {
+            int preferredCol = rng.NextInt(5, TileChunk.ChunkWidth - 5);
+            for (int attempt = 0; attempt < 5; attempt++)
+            {
+                int gateCol = 4 + ((preferredCol - 4 + attempt * 2) % Math.Max(1, TileChunk.ChunkWidth - 8));
+                if (HasGroundSolidObstruction(chunk, floorRows, gateCol, gateCol)) continue;
+
+                int highestStructure = FindHighestStructureRow(chunk, floorRows, gateCol - 1, gateCol + 1);
+                int bottomWallRow = Math.Min(floorRows[gateCol] - 5, highestStructure - 5);
+                if (bottomWallRow < 10) continue;
+
+                int doorMin = 4;
+                int doorMax = Math.Max(doorMin, bottomWallRow - 3);
+                int upperDoorTop = rng.NextInt(doorMin, doorMax + 1);
+
+                for (int r = 0; r <= bottomWallRow; r++)
+                {
+                    bool inUpperDoor = (r == upperDoorTop || r == upperDoorTop + 1);
+                    if (inUpperDoor)
+                    {
+                        chunk.SetTile(gateCol, r, TileType.Crate);
+                    }
+                    else
+                    {
+                        chunk.SetTile(gateCol, r, TileType.Solid);
+                    }
+                }
+                break;
             }
         }
     }

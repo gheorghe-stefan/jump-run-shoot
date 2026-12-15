@@ -36,9 +36,7 @@ public class UnderwaterThemeTests
         string repoRoot = FindRepoRoot();
         string targetDir = Path.Combine(repoRoot, "wwwroot", "themes", "underwater");
 
-        EgaPngCodec.ExportThemePackToDirectory(bakedPack, targetDir);
-
-        // 2. Verify all 41 expected PNG files exist
+        // 2. Verify all 43 expected sculpted PNG files exist on disk (never overwrite with procedural fallback)
         string[] expectedFiles =
         {
             "bg_far.png", "bg_mid.png", "bg_near.png",
@@ -150,16 +148,16 @@ public class UnderwaterThemeTests
 
         var input = new InputManager();
 
-        // Test Upward Swimming (W / Up / Jump)
-        input.HandleKeyDown("KeyW");
+        // Test Upward Swimming (Up arrow)
+        input.HandleKeyDown("ArrowUp");
         input.AdvanceFrame();
         player.Update(0.016f, input, engine.Grid);
         Assert.True(player.Velocity.Y < 0, "Moving up in zero gravity should give negative Y velocity (swimming upwards).");
         Assert.Equal(PlayerState.Walking, player.State);
 
-        // Test Downward Swimming (S / Down)
+        // Test Downward Swimming (Down arrow)
         input.Reset();
-        input.HandleKeyDown("KeyS");
+        input.HandleKeyDown("ArrowDown");
         input.AdvanceFrame();
         player.Update(0.016f, input, engine.Grid);
         Assert.True(player.Velocity.Y > 0, "Moving down in zero gravity should give positive Y velocity (swimming downwards).");

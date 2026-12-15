@@ -15,7 +15,7 @@ public class CombatAndPickupsTests
     {
         var engine = new GameEngine("SHOOT_TEST");
         engine.Player.Facing = Direction.Right;
-        engine.Input.HandleKeyDown("KeyX");
+        engine.Input.HandleKeyDown("AltLeft");
         engine.Update(0.016f);
 
         bool foundProjectile = false;

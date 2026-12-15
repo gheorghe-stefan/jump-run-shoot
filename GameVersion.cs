@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.7.41";
-    public const string BuildTag = "Tighter boss stage spacing (every 40 chunks / 10,240 px)";
+    public const string Version = "0.7.42";
+    public const string BuildTag = "Unified controls, Cheat Guide popup, S/M audio hotkeys, sky bulkheads & vertical-tracking drones, full art & animation overhaul";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

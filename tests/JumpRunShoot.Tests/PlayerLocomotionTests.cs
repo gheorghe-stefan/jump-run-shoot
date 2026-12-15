@@ -82,7 +82,7 @@ public class PlayerLocomotionTests
     [Fact]
     public void Update_PressingJump_AppliesJumpImpulse()
     {
-        _input.HandleKeyDown("Space");
+        _input.HandleKeyDown("ControlLeft");
         _input.AdvanceFrame();
         float dt = 0.016f;
         _player.Update(dt, _input, _grid);
@@ -100,7 +100,7 @@ public class PlayerLocomotionTests
         _player.Velocity.Y = -200.0f;
         _player.IsGrounded = false;
 
-        _input.HandleKeyUp("Space");
+        _input.HandleKeyUp("ControlLeft");
         _input.AdvanceFrame();
         float dt = 0.016f;
         _player.Update(dt, _input, _grid);

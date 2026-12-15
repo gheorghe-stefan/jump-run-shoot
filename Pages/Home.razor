@@ -28,20 +28,17 @@
                 }
             </select>
             <label for="seedInput">WORLD SEED:</label>
-            <input id="seedInput" type="text" @bind="InputSeed" @bind:event="oninput" @onkeydown="OnSeedInputKeyDown" maxlength="24" placeholder="FOO" />
-            <button class="retro-btn" @onclick="ApplySeed">APPLY SEED</button>
+            <input id="seedInput" type="text" @bind="InputSeed" @bind:event="oninput" @onkeydown="OnSeedInputKeyDown" maxlength="24" placeholder="FOO" title="Type a seed and press Enter to apply" />
             <button class="retro-btn" @onclick="RandomizeSeed">RANDOM</button>
-            <button class="retro-btn" @onclick="CopyShareLink">SHARE SEED</button>
-            <button class="retro-btn" @onclick="ToggleSound" title="Toggle 1991 DOS Sound Effects (SFX)">@(IsSoundEnabled ? "SFX: ON" : "SFX: OFF")</button>
-            <button class="retro-btn" @onclick="ToggleBgm" title="Toggle 1991 DOS AdLib FM Synth Background Music">@(IsMusicPlaying ? "MUSIC: ON" : "MUSIC: OFF")</button>
-            <button class="retro-btn" @onclick="CycleScaleMode" title="Cycle screen display size (Auto-Fit, 3X, 4X, 5X)">@ScaleModeLabel</button>
-            <button class="retro-btn" @onclick="ToggleFullscreen" title="Toggle Fullscreen display mode (F11)">@(IsFullscreen ? "FULLSCREEN: ON" : "FULLSCREEN")</button>
+            <button class="retro-btn" @onclick="ToggleSound" title="Toggle Sound Effects [S]">@(IsSoundEnabled ? "SFX: ON" : "SFX: OFF")</button>
+            <button class="retro-btn" @onclick="ToggleBgm" title="Toggle Background Music [M]">@(IsMusicPlaying ? "MUSIC: ON" : "MUSIC: OFF")</button>
+            <button class="retro-btn" @onclick="ToggleFullscreen" title="Toggle Fullscreen display mode">@(IsFullscreen ? "FULLSCREEN: ON" : "FULLSCREEN")</button>
         </div>
     </header>
 
     <div class="game-layout">
         <div class="game-main-pane">
-            <div id="gameCanvasWrapper" class="canvas-wrapper @ScaleClass @(IsFullscreen ? "is-fullscreen" : "")" @ondblclick="ToggleFullscreen">
+            <div id="gameCanvasWrapper" class="canvas-wrapper scale-fit @(IsFullscreen ? "is-fullscreen" : "")" @ondblclick="ToggleFullscreen">
                 <canvas id="gameCanvas" width="320" height="200" tabindex="0"></canvas>
             </div>
         </div>
@@ -93,37 +90,15 @@
     <footer class="game-footer">
         <div class="controls-legend">
             <div class="control-col">
-                <strong>CLASSIC DOS CONTROLS</strong>
+                <strong>CONTROLS</strong>
                 <ul>
-                    <li><kbd>&larr;</kbd> <kbd>&rarr;</kbd> : Walk</li>
-                    <li><kbd>&uarr;</kbd> <kbd>&darr;</kbd> : Climb Ladders</li>
-                    <li><kbd>Shift</kbd> + <kbd>&larr;</kbd>/<kbd>&rarr;</kbd> : Run Fast</li>
-                    <li><kbd>Ctrl</kbd> / <kbd>Space</kbd> : Jump (hold for full height)</li>
-                    <li><kbd>Alt</kbd> / <kbd>X</kbd> : Shoot Blaster</li>
-                    <li><kbd>&darr;</kbd> + <kbd>Ctrl</kbd> : Drop through platform</li>
-                </ul>
-            </div>
-            <div class="control-col">
-                <strong>MODERN / LAPTOP CONTROLS</strong>
-                <ul>
-                    <li><kbd>A</kbd> <kbd>D</kbd> : Walk</li>
-                    <li><kbd>W</kbd> <kbd>S</kbd> : Climb Ladders</li>
-                    <li><kbd>K</kbd> / <kbd>Shift</kbd> : Run Fast</li>
-                    <li><kbd>Space</kbd> / <kbd>Z</kbd> : Jump</li>
-                    <li><kbd>J</kbd> / <kbd>X</kbd> : Shoot Blaster</li>
-                    <li><kbd>S</kbd> + <kbd>Space</kbd> : Drop through platform</li>
-                    <li><kbd>P</kbd> : Pause (press P again to resume)</li>
-                </ul>
-            </div>
-            <div class="control-col">
-                <strong>COMBAT & VERTICAL EXPLORATION</strong>
-                <ul>
-                    <li>Multi-screen vertical climb: jump across scaffolding and catwalk tiers.</li>
-                    <li>Player stays strictly centered; boundaries render reinforced border blocks.</li>
-                    <li>Shoot patrol droids, hover drones, ceiling turrets, hounds & heavy guards.</li>
-                    <li>Collect gems, med-kits &amp; powerups (Rapid Fire, Piercing Shots, Jump Boots / Item Magnet).</li>
-                    <li><strong>Lost on Damage:</strong> Active powerups are kept until taking a hit!</li>
-                    <li><strong>Cheat Mode:</strong> Enter secret code (e.g. <code>DUKE</code>) in SEED & apply to unlock [G] God, [F] Fly (WASD / Arrows), [N] Noclip (walls/ceilings), [U] Powerups, [H] Heal, [K] Nuke.</li>
+                    <li><kbd>&larr;</kbd> <kbd>&rarr;</kbd> : Move left / right</li>
+                    <li><kbd>&uarr;</kbd> <kbd>&darr;</kbd> : Climb ladders / Crouch (<kbd>&darr;</kbd>) / Fly</li>
+                    <li><kbd>Shift</kbd> : Run faster</li>
+                    <li><kbd>Ctrl</kbd> : Jump (<kbd>&darr;</kbd> + <kbd>Ctrl</kbd> drop through platform)</li>
+                    <li><kbd>Alt</kbd> : Shoot</li>
+                    <li><kbd>P</kbd> : Pause / Resume</li>
+                    <li><kbd>S</kbd> / <kbd>M</kbd> : Toggle Sound Effects / Music</li>
                 </ul>
             </div>
         </div>
@@ -152,56 +127,7 @@
         public List<HighScoreEntry> Scores { get; set; } = new();
     }
 
-    public enum ScreenScaleMode
-    {
-        Fit,
-        Scale3x,
-        Scale4x,
-        Scale5x
-    }
-
-    public ScreenScaleMode CurrentScale { get; set; } = ScreenScaleMode.Fit;
     public bool IsFullscreen { get; set; } = false;
-
-    public string ScaleClass => CurrentScale switch
-    {
-        ScreenScaleMode.Scale3x => "scale-3x",
-        ScreenScaleMode.Scale4x => "scale-4x",
-        ScreenScaleMode.Scale5x => "scale-5x",
-        _ => "scale-fit"
-    };
-
-    public string ScaleModeLabel => CurrentScale switch
-    {
-        ScreenScaleMode.Scale3x => "SIZE: 3X (960p)",
-        ScreenScaleMode.Scale4x => "SIZE: 4X (1280p)",
-        ScreenScaleMode.Scale5x => "SIZE: 5X (1600p)",
-        _ => "SIZE: AUTO-FIT"
-    };
-
-    private async Task CycleScaleMode()
-    {
-        CurrentScale = CurrentScale switch
-        {
-            ScreenScaleMode.Fit => ScreenScaleMode.Scale4x,
-            ScreenScaleMode.Scale4x => ScreenScaleMode.Scale5x,
-            ScreenScaleMode.Scale5x => ScreenScaleMode.Scale3x,
-            _ => ScreenScaleMode.Fit
-        };
-
-        string modeStr = CurrentScale switch
-        {
-            ScreenScaleMode.Scale3x => "3x",
-            ScreenScaleMode.Scale4x => "4x",
-            ScreenScaleMode.Scale5x => "5x",
-            _ => "fit"
-        };
-
-        await JSRuntime.InvokeVoidAsync("gameInterop.setSavedScaleMode", modeStr);
-        await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
-        ShowNotification($"SCREEN SCALE: {ScaleModeLabel}");
-        StateHasChanged();
-    }
 
     private async Task ToggleFullscreen()
     {
@@ -287,14 +213,6 @@
                     await JSRuntime.InvokeVoidAsync("gameInterop.setLastSeed", _engine.CurrentSeed);
                     await JSRuntime.InvokeVoidAsync("gameInterop.setLastTheme", ThemeRegistry.GetSlug(_engine.CurrentThemeIndex));
 
-                    string savedScale = await JSRuntime.InvokeAsync<string>("gameInterop.getSavedScaleMode");
-                    CurrentScale = savedScale switch
-                    {
-                        "3x" => ScreenScaleMode.Scale3x,
-                        "4x" => ScreenScaleMode.Scale4x,
-                        "5x" => ScreenScaleMode.Scale5x,
-                        _ => ScreenScaleMode.Fit
-                    };
                     IsFullscreen = await JSRuntime.InvokeAsync<bool>("gameInterop.isFullscreen");
 
                     bool sfxEnabled = await JSRuntime.InvokeAsync<bool>("gameInterop.getSfxEnabled");
@@ -345,6 +263,7 @@
         if (_engine != null)
         {
             _engine.IsSoundEnabled = IsSoundEnabled;
+            _engine.ShowNotification(IsSoundEnabled ? "SFX: ON" : "SFX: OFF", 1.5f, EgaColorIndex.BrightCyan);
         }
         await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
         ShowNotification(IsSoundEnabled ? "SOUND EFFECTS: ON" : "SOUND EFFECTS: OFF");
@@ -354,6 +273,10 @@
     private async Task ToggleBgm()
     {
         IsMusicPlaying = await JSRuntime.InvokeAsync<bool>("gameInterop.bgm.toggle");
+        if (_engine != null)
+        {
+            _engine.ShowNotification(IsMusicPlaying ? "MUSIC: ON" : "MUSIC: OFF", 1.5f, EgaColorIndex.BrightGreen);
+        }
         await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
         ShowNotification(IsMusicPlaying ? "BACKGROUND MUSIC: ON" : "BACKGROUND MUSIC: OFF");
         StateHasChanged();
@@ -411,7 +334,24 @@
     }
 
     [JSInvokable]
-    public void OnKeyDown(string code) => _engine?.Input.HandleKeyDown(code);
+    public void OnKeyDown(string code)
+    {
+        if (_engine == null) return;
+        if (!_engine.IsGameOver && !_engine.IsCheatPopupOpen && !_engine.IsDemoMode)
+        {
+            if (code == "KeyS")
+            {
+                _ = ToggleSound();
+                return;
+            }
+            if (code == "KeyM")
+            {
+                _ = ToggleBgm();
+                return;
+            }
+        }
+        _engine.Input.HandleKeyDown(code);
+    }
 
     [JSInvokable]
     public void OnKeyUp(string code) => _engine?.Input.HandleKeyUp(code);
@@ -446,12 +386,11 @@
         {
             if (_engine != null)
             {
-                _engine.CheatsEnabled = true;
-                _engine.ShowNotification("CHEAT MODE ENABLED! [G] [F] [N] [U] [H] [K]", 4.0f, EgaColorIndex.Yellow);
+                _engine.ActivateCheats(showPopup: true);
                 InputSeed = _engine.CurrentSeed;
             }
             await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
-            ShowNotification("CHEAT CODE UNLOCKED! Press [G] God, [F] Fly, [N] Noclip, [U] Powerups, [H] Heal, [K] Nuke");
+            ShowNotification("CHEAT MODE UNLOCKED! Press [ENTER] to close the cheat guide.");
             return;
         }
 
@@ -477,19 +416,6 @@
         }
         InputSeed = new string(seedChars);
         await ApplySeed();
-    }
-
-    private async Task CopyShareLink()
-    {
-        string activeSeed = _engine?.CurrentSeed ?? InputSeed;
-        string activeThemeSlug = ThemeRegistry.GetSlug(SelectedThemeIndex);
-        string shareUrl = Navigation.GetUriWithQueryParameters(new Dictionary<string, object?>
-        {
-            ["seed"] = activeSeed,
-            ["theme"] = activeThemeSlug
-        });
-        await JSRuntime.InvokeVoidAsync("navigator.clipboard.writeText", shareUrl);
-        ShowNotification("Shareable game link (seed + theme) copied to clipboard!");
     }
 
     private async Task OnThemeChanged(ChangeEventArgs e)

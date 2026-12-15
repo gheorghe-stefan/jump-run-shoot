@@ -116,10 +116,10 @@ public class CrouchAndPolishTests
         engine.Player.IsGrounded = true;
         float startX = engine.Player.Position.X;
 
-        // Press all 3 keys simultaneously: Down (crouch) + Right (move) + KeyX (shoot)
+        // Press all 3 keys simultaneously: Down (crouch) + Right (move) + AltLeft (shoot)
         engine.Input.HandleKeyDown("ArrowDown");
         engine.Input.HandleKeyDown("ArrowRight");
-        engine.Input.HandleKeyDown("KeyX");
+        engine.Input.HandleKeyDown("AltLeft");
 
         for (int f = 0; f < 25; f++) engine.Update(0.016f);
 
@@ -361,14 +361,14 @@ public class CrouchAndPolishTests
 
         engine.Input.HandleKeyDown("ArrowDown");
         engine.Input.HandleKeyDown("ArrowRight");
-        engine.Input.HandleKeyDown("Space");
+        engine.Input.HandleKeyDown("ControlLeft");
         engine.Update(0.016f);
         Assert.True(engine.Player.IsCrouching, "Down + Jump on solid ground should crouch-jump");
         Assert.True(engine.Player.Velocity.Y < 0, "Down + Jump on solid ground should jump upward");
 
-        // Hold Space for a normal short hop (~10 frames) before releasing, while continuing Down + Right into the 1-cell tunnel
+        // Hold Ctrl for a normal short hop (~10 frames) before releasing, while continuing Down + Right into the 1-cell tunnel
         for (int f = 0; f < 10; f++) engine.Update(0.016f);
-        engine.Input.HandleKeyUp("Space");
+        engine.Input.HandleKeyUp("ControlLeft");
         for (int f = 0; f < 40; f++) engine.Update(0.016f);
 
         Assert.True(engine.Player.Position.X >= 6 * ts, $"Crouch-jumping should enter elevated 1-cell tunnel (X={engine.Player.Position.X:F1})");
@@ -383,12 +383,12 @@ public class CrouchAndPolishTests
         engine.Player.IsGrounded = true;
 
         engine.Input.HandleKeyDown("ArrowRight");
-        engine.Input.HandleKeyDown("Space");
+        engine.Input.HandleKeyDown("ControlLeft");
         for (int f = 0; f < 4; f++) engine.Update(0.016f);
         // Mid-air: press Down to tuck into 1-cell crouch while jumping toward the tunnel!
         engine.Input.HandleKeyDown("ArrowDown");
         for (int f = 0; f < 8; f++) engine.Update(0.016f);
-        engine.Input.HandleKeyUp("Space");
+        engine.Input.HandleKeyUp("ControlLeft");
         for (int f = 0; f < 40; f++) engine.Update(0.016f);
 
         Assert.True(engine.Player.Position.X >= 6 * ts, $"Mid-air crouch tuck should enter elevated 1-cell tunnel (X={engine.Player.Position.X:F1})");
@@ -408,7 +408,7 @@ public class CrouchAndPolishTests
         engine2.Player.IsGrounded = true;
 
         engine2.Input.HandleKeyDown("ArrowDown");
-        engine2.Input.HandleKeyDown("Space");
+        engine2.Input.HandleKeyDown("ControlLeft");
         engine2.Update(0.016f);
         Assert.True(engine2.Player.DropThroughTimer > 0f, "Down + Jump on OneWayPlatform must still trigger drop-through");
         Assert.True(engine2.Player.Velocity.Y > 0f);

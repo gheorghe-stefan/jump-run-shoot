@@ -40,8 +40,8 @@ window.gameInterop = {
 
     preventKeys: new Set([
         "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
-        "Space", "ControlLeft", "ControlRight", "AltLeft", "AltRight",
-        "KeyZ", "KeyX", "KeyJ", "KeyK", "KeyW", "KeyA", "KeyS", "KeyD"
+        "ControlLeft", "ControlRight", "AltLeft", "AltRight",
+        "ShiftLeft", "ShiftRight"
     ]),
 
     init: function (canvasId, dotNetHelper) {
@@ -663,10 +663,84 @@ window.gameInterop = {
                 this.playSpaceMonsterDie(type, now);
             } else if (theme.includes("underwater") || theme.includes("ocean")) {
                 this.playUnderwaterMonsterDie(type, now);
+            } else if (theme.includes("polar")) {
+                this.playPolarMonsterDie(type, now);
+            } else if (theme.includes("nature")) {
+                this.playNatureMonsterDie(type, now);
             } else if (theme.includes("forest") || theme.includes("hunter")) {
                 this.playForestMonsterDie(type, now);
             } else {
                 this.playDukeMonsterDie(type, now);
+            }
+        },
+
+        // Polar Adventure Theme: crisp frosty icicle shatter, snow crunch & glacial boom
+        playPolarMonsterDie: function (type, now) {
+            const pitch = type === 4 ? 220 : (type === 2 ? 1100 : (type === 1 ? 820 : 620));
+            const dur = type === 4 ? 0.36 : 0.16;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type === 4 ? "triangle" : "sine";
+            osc.frequency.setValueAtTime(pitch, now);
+            osc.frequency.exponentialRampToValueAtTime(Math.max(45, pitch * 0.25), now + dur);
+            gain.gain.setValueAtTime(0.26, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + dur);
+
+            // High sparkling ice-crystal crunch
+            if (this.noiseBuffer) {
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = this.noiseBuffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = "highpass";
+                filter.frequency.setValueAtTime(type === 4 ? 900 : 2400, now);
+                const nGain = this.ctx.createGain();
+                nGain.gain.setValueAtTime(0.20, now);
+                nGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                noise.connect(filter);
+                filter.connect(nGain);
+                nGain.connect(this.masterGain);
+                noise.start(now);
+                noise.stop(now + dur);
+            }
+        },
+
+        // Nature Garden Theme: playful woodland pop, chirpy flutter & beetle shell snap
+        playNatureMonsterDie: function (type, now) {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = type === 4 ? "sawtooth" : "triangle";
+            const startF = type === 1 ? 980 : (type === 4 ? 260 : 520);
+            const endF = type === 1 ? 340 : (type === 4 ? 75 : 180);
+            const dur = type === 4 ? 0.30 : 0.14;
+            osc.frequency.setValueAtTime(startF, now);
+            osc.frequency.exponentialRampToValueAtTime(endF, now + dur);
+            gain.gain.setValueAtTime(0.24, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + dur);
+
+            // Leafy rustle pop
+            if (this.noiseBuffer) {
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = this.noiseBuffer;
+                const filter = this.ctx.createBiquadFilter();
+                filter.type = "bandpass";
+                filter.frequency.setValueAtTime(1400, now);
+                filter.Q.setValueAtTime(1.8, now);
+                const nGain = this.ctx.createGain();
+                nGain.gain.setValueAtTime(0.16, now);
+                nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                noise.connect(filter);
+                filter.connect(nGain);
+                nGain.connect(this.masterGain);
+                noise.start(now);
+                noise.stop(now + 0.12);
             }
         },
 

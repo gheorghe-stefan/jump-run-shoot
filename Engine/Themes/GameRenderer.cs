@@ -337,7 +337,9 @@ public static class GameRenderer
         int frameIdx = Math.Abs((int)(monster.AnimTimer * cadence)) % frames.Length;
         int hoverBobY = monster.Type == MonsterType.HoverDrone
             ? (int)MathF.Round(MathF.Sin(monster.AnimTimer * 6.0f) * 1.5f)
-            : 0;
+            : (assets.ZeroGravity && monster.Type != MonsterType.CeilingTurret
+                ? (int)MathF.Round(MathF.Sin(monster.AnimTimer * 4.5f + monster.Id) * 1.2f)
+                : 0);
         fb.DrawSprite(frames[frameIdx], screenX, screenY + hoverBobY, flipX, hitFlash);
     }
 
@@ -581,10 +583,11 @@ public static class GameRenderer
         bool isSpace = assets.Name.Contains("Space", StringComparison.OrdinalIgnoreCase);
         bool isForest = assets.Name.Contains("Forest", StringComparison.OrdinalIgnoreCase);
         bool isPolar = assets.Name.Contains("Polar", StringComparison.OrdinalIgnoreCase);
+        bool isNature = assets.Name.Contains("Nature", StringComparison.OrdinalIgnoreCase);
 
         if (effect.IsCrateBreak)
         {
-            DrawCrateBreakEffect(fb, assets.ZeroGravity, isPolar, isForest, isUnderwater, isSpace, screenX, screenY, cx, cy, t);
+            DrawCrateBreakEffect(fb, assets.ZeroGravity, isPolar, isForest || isNature, isUnderwater, isSpace, screenX, screenY, cx, cy, t);
             return;
         }
 
@@ -717,6 +720,48 @@ public static class GameRenderer
                 else
                 {
                     fb.DrawSparkle(ilx, ily, EgaColorIndex.Yellow);
+                }
+            }
+        }
+        else if (isNature)
+        {
+            // === Nature Garden: Bright fluttering meadow leaves, red/yellow flower petals & sunny pollen sparkles ===
+            if (t < 0.45f)
+            {
+                float puffProg = t / 0.45f;
+                int maxR = isLarge ? 12 : 7;
+                int rPuff = (int)(maxR * MathF.Sin(puffProg * MathF.PI));
+                if (rPuff > 0)
+                {
+                    fb.FillCircle(cx, cy, rPuff, EgaColorIndex.BrightGreen);
+                    if (rPuff > 2) fb.FillCircle(cx, cy, rPuff - 2, EgaColorIndex.Yellow);
+                    if (rPuff > 1) fb.DrawCircle(cx, cy, rPuff, EgaColorIndex.Green);
+                }
+            }
+
+            int petalCount = isLarge ? 14 : 9;
+            for (int k = 0; k < petalCount; k++)
+            {
+                float angle = k * (MathF.Tau / petalCount) + 0.2f;
+                float speed = 34.0f + (k % 3) * 12.0f;
+                float px = cx + MathF.Cos(angle) * speed * t + MathF.Sin(t * 14.0f + k) * 3.5f;
+                float py = cy + MathF.Sin(angle) * speed * 0.55f * t + 18.0f * t;
+                int ipx = (int)px;
+                int ipy = (int)py;
+
+                if (k % 3 == 0)
+                {
+                    fb.SetPixel(ipx, ipy, EgaColorIndex.BrightGreen);
+                    fb.SetPixel(ipx + 1, ipy, EgaColorIndex.Green);
+                    fb.SetPixel(ipx, ipy + 1, EgaColorIndex.Black);
+                }
+                else if (k % 3 == 1)
+                {
+                    fb.FillRect(ipx, ipy, 2, 2, (k % 2 == 0) ? EgaColorIndex.BrightRed : EgaColorIndex.Yellow);
+                }
+                else
+                {
+                    fb.DrawSparkle(ipx, ipy, EgaColorIndex.Yellow);
                 }
             }
         }
