@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.7.43";
-    public const string BuildTag = "Nature theme: 5..8 Butterfly / 1..4 Caterpillar metamorphosis threshold & 2-wide Caterpillar 1-cell stair descent";
+    public const string Version = "0.7.44";
+    public const string BuildTag = "Fix empty horizontal split lines across all monster and player animation sprites";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";
