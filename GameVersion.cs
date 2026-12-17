@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.7.44";
-    public const string BuildTag = "Fix empty horizontal split lines across all monster and player animation sprites";
+    public const string Version = "0.7.45";
+    public const string BuildTag = "Nature Butterfly 1-cell tunnel squeeze with tucked wings & safe metamorphosis alignment";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

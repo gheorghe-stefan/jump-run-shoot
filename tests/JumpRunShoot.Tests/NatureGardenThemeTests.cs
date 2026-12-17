@@ -379,4 +379,74 @@ public class NatureGardenThemeTests
         engine.CurrentTheme.DrawPlayer(climbUpFb, climbUpPlayer, 40, 40);
         Assert.NotEqual(climbUpFb.Pixels, climbDownFb!.Pixels);
     }
+
+    [Fact]
+    public void NatureGarden_Butterfly_SqueezesThroughOneCellHorizontalTunnel_TucksWings_AndMorphsSafelyInsideTunnel()
+    {
+        var engine = new GameEngine("BUTTERFLY_1CELL_TUNNEL");
+        engine.SetTheme(5);
+        int ts = PhysicsConstants.TileSize;
+
+        for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
+        for (int i = 0; i < engine.Pickups.Length; i++) engine.Pickups[i].IsActive = false;
+
+        // Build a 1-cell-high horizontal tunnel at row 21 across cols 6..10
+        // (Solid ceiling at row 20, Empty tunnel at row 21 with a shootable Crate at col 8, Solid floor at row 22)
+        for (int c = 2; c <= 14; c++)
+        {
+            for (int r = 16; r <= 24; r++) engine.Grid.SetTile(c, r, TileType.Empty);
+            engine.Grid.SetTile(c, 22, TileType.Solid);
+            engine.Grid.SetTile(c, 23, TileType.Solid);
+        }
+        for (int c = 6; c <= 10; c++)
+        {
+            engine.Grid.SetTile(c, 20, TileType.Solid);
+        }
+        engine.Grid.SetTile(8, 21, TileType.Crate);
+
+        // Butterfly at full health (8 lives), aligned vertically with the 1-cell tunnel at row 21
+        Assert.True(engine.Player.IsButterflyForm);
+        Assert.True(engine.Player.IsFlying);
+        Assert.True(engine.Player.UsesCompactFlightBox, "Flying Butterfly must use 1-cell compact flight hitbox.");
+        Assert.Equal(PlayerEntity.CompactFlightBoxHeight, engine.Player.BoundingBox.Height);
+
+        engine.Player.Position = new Vector2f(4 * ts, 21 * ts - 3f);
+
+        // Fly right and shoot the crate inside the 1-cell tunnel!
+        engine.Input.HandleKeyDown("ArrowRight");
+        engine.Input.HandleKeyDown("AltLeft");
+        bool squeezedInsideTunnel = false;
+        bool reachedExit = false;
+
+        for (int f = 0; f < 90; f++)
+        {
+            engine.Update(0.016f);
+            if (engine.Player.Position.X >= 6.5f * ts && engine.Player.Position.X <= 9.5f * ts && engine.Player.IsSqueezingInTunnel)
+            {
+                squeezedInsideTunnel = true;
+            }
+            if (engine.Player.Position.X >= 11 * ts)
+            {
+                reachedExit = true;
+                break;
+            }
+        }
+        engine.Input.HandleKeyUp("ArrowRight");
+        engine.Input.HandleKeyUp("AltLeft");
+
+        Assert.Equal(TileType.Empty, engine.Grid.GetTile(8, 21));
+        Assert.True(squeezedInsideTunnel, "Butterfly should detect squeezing inside a 1-cell tunnel and tuck its wings.");
+        Assert.True(reachedExit, $"Butterfly must fly cleanly all the way through the 1-cell tunnel (reached X={engine.Player.Position.X:F1}).");
+
+        // Morphing Butterfly -> Caterpillar while inside the 1-cell tunnel must keep Caterpillar cleanly inside row 21!
+        engine.Player.Position = new Vector2f(8 * ts, 21 * ts - 3f);
+        engine.Player.TakeDamage(4); // 8 -> 4 lives -> morphs into Caterpillar!
+        engine.Update(0.016f);
+
+        Assert.False(engine.Player.IsButterflyForm);
+        Assert.True(engine.Player.IsLowProfile);
+        var catBox = engine.Player.BoundingBox;
+        Assert.True(catBox.Y >= 21 * ts - 0.5f, $"Morphed Caterpillar head clipped into ceiling (top={catBox.Y:F1}, tunnelTop={21 * ts}).");
+        Assert.True(catBox.Y + catBox.Height <= 22 * ts + 0.5f, $"Morphed Caterpillar feet clipped into floor (bot={catBox.Y + catBox.Height:F1}, floor={22 * ts}).");
+    }
 }

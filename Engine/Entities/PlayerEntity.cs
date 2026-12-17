@@ -47,6 +47,7 @@ public sealed class PlayerEntity
     public bool IsLowProfile = false;
     public bool IsCompactFlight = false;
     public bool IsButterflyForm = false;
+    public bool IsSqueezingInTunnel = false;
     public float MetamorphosisTimer = 0.0f;
     public bool MetamorphosisToButterfly = false;
     public bool IsGodMode = false;
@@ -68,7 +69,7 @@ public sealed class PlayerEntity
     public AudioEvent PendingAudioEvents = AudioEvent.None;
 
     public bool UsesWideCaterpillarBox => IsLowProfile && !IsFlying && !IsClimbing;
-    public bool UsesCompactFlightBox => IsCompactFlight && IsFlying;
+    public bool UsesCompactFlightBox => (IsCompactFlight || IsButterflyForm) && IsFlying;
 
     public AABB BoundingBox
     {
@@ -113,6 +114,7 @@ public sealed class PlayerEntity
         IsLowProfile = false;
         IsCompactFlight = false;
         IsButterflyForm = false;
+        IsSqueezingInTunnel = false;
         MetamorphosisTimer = 0.0f;
         MetamorphosisToButterfly = false;
         HasRapidFire = false;
@@ -587,6 +589,24 @@ public sealed class PlayerEntity
         {
             IsClimbing = false;
             IsClimbingDown = false;
+        }
+
+        // Detect when flying Butterfly squeezes inside a 1-cell-high horizontal tunnel so its wings tuck neatly
+        IsSqueezingInTunnel = false;
+        if (IsButterflyForm && IsFlying && !IsNoClip)
+        {
+            var box = BoundingBox;
+            int minC = (int)MathF.Floor((box.X + 0.5f) / ts);
+            int maxC = (int)MathF.Floor((box.X + box.Width - 0.5f) / ts);
+            int centerRow = (int)MathF.Floor((box.Y + box.Height * 0.5f) / ts);
+            bool solidAbove = false;
+            bool solidBelow = false;
+            for (int c = minC; c <= maxC; c++)
+            {
+                if (AabbCollisionResolver.IsSolid(grid.GetTile(c, centerRow - 1))) solidAbove = true;
+                if (AabbCollisionResolver.IsSolid(grid.GetTile(c, centerRow + 1))) solidBelow = true;
+            }
+            IsSqueezingInTunnel = solidAbove && solidBelow;
         }
 
         // Hazard collision (Spikes deal 2 damage pips + knockback)

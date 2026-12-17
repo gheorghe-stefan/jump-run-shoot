@@ -158,9 +158,20 @@ public static class GameRenderer
         if (player.IsButterflyForm && assets.PlayerButterfly is { Length: >= 2 })
         {
             bool moving = MathF.Abs(player.Velocity.X) > 5.0f || MathF.Abs(player.Velocity.Y) > 5.0f;
-            int flapCadence = moving ? 14 : 9;
-            int flapFrame = Math.Abs((int)(player.AnimTimer * flapCadence)) % assets.PlayerButterfly.Length;
-            int flutterBobY = (int)MathF.Round(MathF.Sin(player.AnimTimer * 8.0f) * 1.2f);
+            int flapFrame;
+            int flutterBobY;
+            if (player.IsSqueezingInTunnel && assets.PlayerButterfly.Length >= 3)
+            {
+                // Tuck wings tightly (14x13px folded frame) so Butterfly squeezes cleanly through 1-cell tunnels
+                flapFrame = 2;
+                flutterBobY = ((int)(player.AnimTimer * 16) % 2 == 0) ? 0 : 1;
+            }
+            else
+            {
+                int flapCadence = moving ? 14 : 9;
+                flapFrame = Math.Abs((int)(player.AnimTimer * flapCadence)) % assets.PlayerButterfly.Length;
+                flutterBobY = (int)MathF.Round(MathF.Sin(player.AnimTimer * 8.0f) * 1.2f);
+            }
             fb.DrawSprite(assets.PlayerButterfly[flapFrame], screenX, screenY + flutterBobY, flipX);
 
             if (player.HasInvulnerabilityPowerup)

@@ -123,10 +123,14 @@ public sealed class GameEngine
             {
                 Player.IsCrouching = false;
                 Player.IsClimbing = false;
+                Player.IsClimbingDown = false;
                 Player.CrouchTimer = 0.0f;
                 Player.CrouchWalkAnimTimer = 0.0f;
                 if (triggerTransitionAnimation)
                 {
+                    // Align compact Butterfly hitbox (Y+5..Y+16) with previous Caterpillar body (Y+14..Y+24)
+                    // so morphing inside a 1-cell tunnel never clips into the ceiling!
+                    Player.Position.Y += 8.0f;
                     Player.MetamorphosisTimer = PlayerEntity.MetamorphosisDuration;
                     Player.MetamorphosisToButterfly = true;
                     Player.Velocity.Y = -65.0f;
@@ -136,12 +140,16 @@ public sealed class GameEngine
             }
             else
             {
+                Player.IsSqueezingInTunnel = false;
                 if (!Player.IsFlying)
                 {
                     Player.Velocity.Y = 0.0f;
                 }
                 if (triggerTransitionAnimation)
                 {
+                    // Align Caterpillar feet (Y+24) with previous compact Butterfly bottom (Y+16)
+                    // so morphing inside a 1-cell tunnel never embeds into the floor below!
+                    Player.Position.Y = MathF.Max(-PlayerEntity.LowProfileBoxOffsetY, Player.Position.Y - 8.0f);
                     Player.MetamorphosisTimer = PlayerEntity.MetamorphosisDuration;
                     Player.MetamorphosisToButterfly = false;
                     ShowNotification("WINGS FOLDED! CATERPILLAR MODE", 2.2f, EgaColorIndex.Yellow);
