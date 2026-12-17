@@ -449,4 +449,30 @@ public class NatureGardenThemeTests
         Assert.True(catBox.Y >= 21 * ts - 0.5f, $"Morphed Caterpillar head clipped into ceiling (top={catBox.Y:F1}, tunnelTop={21 * ts}).");
         Assert.True(catBox.Y + catBox.Height <= 22 * ts + 0.5f, $"Morphed Caterpillar feet clipped into floor (bot={catBox.Y + catBox.Height:F1}, floor={22 * ts}).");
     }
+
+    [Fact]
+    public void NatureGarden_CaterpillarIdleWalkAndJumpSprites_AreAllTwoCellsWide()
+    {
+        var assets = new NatureGardenTheme().Assets;
+
+        static int OpaqueSpanWidth(EgaSprite sp)
+        {
+            int minX = sp.Width, maxX = -1;
+            for (int y = 0; y < sp.Height; y++)
+                for (int x = 0; x < sp.Width; x++)
+                    if (sp.Pixels[y * sp.Width + x] != EgaSprite.Transparent)
+                    {
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                    }
+            return maxX >= minX ? (maxX - minX + 1) : 0;
+        }
+
+        Assert.True(OpaqueSpanWidth(assets.PlayerIdle) >= 22, $"Caterpillar idle must span 2 cells wide (was {OpaqueSpanWidth(assets.PlayerIdle)}px).");
+        for (int i = 0; i < assets.PlayerWalk.Length; i++)
+        {
+            Assert.True(OpaqueSpanWidth(assets.PlayerWalk[i]) >= 22, $"Caterpillar walk_{i} must span 2 cells wide (was {OpaqueSpanWidth(assets.PlayerWalk[i])}px).");
+        }
+        Assert.True(OpaqueSpanWidth(assets.PlayerJump) >= 22, $"Caterpillar jump must span 2 cells wide (was {OpaqueSpanWidth(assets.PlayerJump)}px).");
+    }
 }
