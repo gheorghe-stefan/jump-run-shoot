@@ -31,6 +31,7 @@ public sealed class PlayerEntity
 
     public int Health = 8;
     public const int MaxHealth = 8;
+    public const int ButterflyMinHealth = 5; // Nature theme: 5..8 lives = Butterfly (flight), 1..4 lives = Caterpillar (gravity)
     public int Score = 0;
     public const float PostHitInvulnerabilityDuration = 2.0f; // Increased temporary i-frames after taking damage
     public const float InvulnerabilityPowerupDuration = 10.0f; // 10s temporary invulnerability powerup per pickup
@@ -61,6 +62,7 @@ public sealed class PlayerEntity
     public float ShootCooldown = 0.0f;
     public bool PendingShoot = false;
     public bool IsClimbing = false;
+    public bool IsClimbingDown = false;
     public float StepTimer = 0.0f;
     public float DropThroughTimer = 0.0f;
     public AudioEvent PendingAudioEvents = AudioEvent.None;
@@ -121,6 +123,7 @@ public sealed class PlayerEntity
         ShootCooldown = 0.0f;
         PendingShoot = false;
         IsClimbing = false;
+        IsClimbingDown = false;
         StepTimer = 0.0f;
         PendingAudioEvents = AudioEvent.None;
     }
@@ -239,44 +242,70 @@ public sealed class PlayerEntity
             ShootCooldown = HasRapidFire ? 0.12f : 0.24f;
         }
 
-        // Ladder Climbing Detection
+        // Ladder Climbing Detection (supports 2-wide Caterpillar grabbing & descending 1-cell stair shafts)
         int ts = PhysicsConstants.TileSize;
-        int ladderMinCol = (int)MathF.Floor((Position.X + BoxOffset.X) / ts);
-        int ladderMaxCol = (int)MathF.Floor((Position.X + BoxOffset.X + BoxWidth - 0.001f) / ts);
+        float detectOx = UsesWideCaterpillarBox ? LowProfileBoxOffsetX : BoxOffset.X;
+        float detectW = UsesWideCaterpillarBox ? LowProfileBoxWidth : BoxWidth;
+        float playerCenterX = Position.X + BoxOffset.X + BoxWidth * 0.5f;
+        int ladderMinCol = (int)MathF.Floor((Position.X + detectOx + 0.01f) / ts);
+        int ladderMaxCol = (int)MathF.Floor((Position.X + detectOx + detectW - 0.01f) / ts);
         int ladderMinRow = (int)MathF.Floor((Position.Y + BoxOffset.Y) / ts);
         int ladderMaxRow = (int)MathF.Floor((Position.Y + BoxOffset.Y + BoxHeight - 0.001f) / ts);
 
         bool touchesLadder = false;
         int ladderCol = ladderMinCol;
+        float bestTouchDist = float.MaxValue;
         for (int r = ladderMinRow; r <= ladderMaxRow; r++)
         {
             for (int c = ladderMinCol; c <= ladderMaxCol; c++)
             {
                 if (grid.GetTile(c, r) == TileType.Ladder)
                 {
-                    touchesLadder = true;
-                    ladderCol = c;
-                    break;
+                    float colCenter = c * ts + ts * 0.5f;
+                    float dist = MathF.Abs(colCenter - playerCenterX);
+                    if (dist < bestTouchDist)
+                    {
+                        bestTouchDist = dist;
+                        touchesLadder = true;
+                        ladderCol = c;
+                    }
                 }
             }
-            if (touchesLadder) break;
         }
 
-        // If standing above a ladder and pressing down, grab the ladder
-        if (!touchesLadder && moveDown && IsGrounded)
+        // Detect a climbable 1-cell stair/ladder directly beneath the player's feet (including through a OneWayPlatform top)
+        bool hasLadderBelow = false;
+        int belowLadderCol = ladderCol;
+        if (!IsFlying)
         {
             int belowRow = (int)MathF.Floor((Position.Y + BoxOffset.Y + BoxHeight + 2.0f) / ts);
+            float bestBelowDist = float.MaxValue;
             for (int c = ladderMinCol; c <= ladderMaxCol; c++)
             {
-                if (grid.GetTile(c, belowRow) == TileType.Ladder)
+                TileType tBelow = grid.GetTile(c, belowRow);
+                bool colHasLadder = tBelow == TileType.Ladder ||
+                    ((tBelow is TileType.OneWayPlatform or TileType.Empty) && grid.GetTile(c, belowRow + 1) == TileType.Ladder);
+                if (colHasLadder)
                 {
-                    touchesLadder = true;
-                    ladderCol = c;
-                    Position.X = ladderCol * ts;
-                    Position.Y += 4.0f;
-                    break;
+                    float colCenter = c * ts + ts * 0.5f;
+                    float dist = MathF.Abs(colCenter - playerCenterX);
+                    if (dist < bestBelowDist)
+                    {
+                        bestBelowDist = dist;
+                        hasLadderBelow = true;
+                        belowLadderCol = c;
+                    }
                 }
             }
+        }
+
+        // If standing above a ladder and pressing down, grab the ladder and curl into the 1-cell stair shaft
+        if (!IsFlying && moveDown && IsGrounded && hasLadderBelow)
+        {
+            touchesLadder = true;
+            ladderCol = belowLadderCol;
+            Position.X = ladderCol * ts;
+            Position.Y += 4.0f;
         }
 
         bool dropThrough = false;
@@ -286,9 +315,12 @@ public sealed class PlayerEntity
             dropThrough = true;
         }
 
+        bool wantsDescendLadder = moveDown && (!IsGrounded || hasLadderBelow);
+
         if (IsFlying)
         {
             IsClimbing = false;
+            IsClimbingDown = false;
             IsCrouching = false;
             CrouchTimer = 0.0f;
             float flightSpeed = isRunning ? PhysicsConstants.RunSpeed * 1.25f : PhysicsConstants.WalkSpeed * 1.25f;
@@ -325,13 +357,14 @@ public sealed class PlayerEntity
                 Velocity.Y = 0; // Hover in place: zero vertical movement, no gravity
             }
         }
-        else if (touchesLadder && !IsCrouching && (moveUp || (moveDown && !IsGrounded) || (IsClimbing && !IsGrounded)))
+        else if (touchesLadder && (wantsDescendLadder || (!IsCrouching && (moveUp || (IsClimbing && !IsGrounded)))))
         {
             if (jumpPressed)
             {
                 // Leap off ladder
                 Velocity.Y = HasHighJumpBoots ? PhysicsConstants.HighJumpSpeed : PhysicsConstants.JumpSpeed;
                 IsClimbing = false;
+                IsClimbingDown = false;
                 IsGrounded = false;
                 PendingAudioEvents |= AudioEvent.PlayerJump;
             }
@@ -345,11 +378,13 @@ public sealed class PlayerEntity
 
                 if (moveUp)
                 {
+                    IsClimbingDown = false;
                     Velocity.Y = -PhysicsConstants.ClimbSpeed;
                     ClimbAnimTimer += dt;
                 }
                 else if (moveDown)
                 {
+                    IsClimbingDown = true;
                     Velocity.Y = PhysicsConstants.ClimbSpeed;
                     ClimbAnimTimer += dt;
                 }
@@ -381,6 +416,7 @@ public sealed class PlayerEntity
         else
         {
             IsClimbing = false;
+            IsClimbingDown = false;
 
             // Crouch state (gravity levels only):
             // - Holding Down on ground OR mid-air (when not dropping through a one-way platform) tucks into 1-cell crouch,
@@ -547,7 +583,11 @@ public sealed class PlayerEntity
             noClip: IsNoClip);
 
         IsGrounded = collision.IsGrounded;
-        if (IsGrounded) IsClimbing = false;
+        if (IsGrounded)
+        {
+            IsClimbing = false;
+            IsClimbingDown = false;
+        }
 
         // Hazard collision (Spikes deal 2 damage pips + knockback)
         if (collision.HitHazard && InvulnerabilityTimer <= 0 && !HasInvulnerabilityPowerup)

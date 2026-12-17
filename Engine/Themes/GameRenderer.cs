@@ -178,9 +178,11 @@ public static class GameRenderer
 
         if (player.State == PlayerState.Climbing)
         {
-            // Only advance climbing paw/segment animation while moving up/down on the ladder
+            // Only advance climbing paw/segment animation while moving up/down on the ladder;
+            // Caterpillar crawls head-down when descending 1-cell stairs!
             int climbFrame = Math.Abs((int)(player.ClimbAnimTimer * 8)) % assets.PlayerClimb.Length;
-            fb.DrawSprite(assets.PlayerClimb[climbFrame], screenX, screenY);
+            bool flipY = assets.LowProfileGroundPlayer && player.IsClimbingDown;
+            fb.DrawSprite(assets.PlayerClimb[climbFrame], screenX, screenY, flipX: false, hitFlash: false, flipY: flipY);
             return;
         }
 

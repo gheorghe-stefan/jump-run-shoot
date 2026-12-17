@@ -111,7 +111,7 @@ public sealed class GameEngine
             return;
         }
 
-        bool shouldBeButterfly = Player.Health >= PlayerEntity.MaxHealth;
+        bool shouldBeButterfly = Player.Health >= PlayerEntity.ButterflyMinHealth;
         Player.IsLowProfile = CurrentTheme.LowProfileGroundPlayer && !shouldBeButterfly;
 
         if (shouldBeButterfly != Player.IsButterflyForm)

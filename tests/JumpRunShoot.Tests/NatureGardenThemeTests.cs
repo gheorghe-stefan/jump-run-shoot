@@ -45,16 +45,16 @@ public class NatureGardenThemeTests
     }
 
     [Fact]
-    public void NatureGarden_FullHealthIsFlyingButterfly_DamagedMetamorphosesIntoGravityCaterpillar_AndHealingBackRestoresButterfly()
+    public void NatureGarden_ButterflyAtFiveToEightHealth_CaterpillarAtOneToFourHealth_WithMetamorphosisTransitions()
     {
         var engine = new GameEngine("NATURE_MORPH_TEST");
         for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
 
-        // Switching to Nature at full health starts directly as a flying Butterfly (gravity OFF)
+        // Switching to Nature at full health (8) starts directly as a flying Butterfly (gravity OFF)
         engine.SetTheme(5);
         Assert.Equal(PlayerEntity.MaxHealth, engine.Player.Health);
-        Assert.True(engine.Player.IsButterflyForm, "Nature theme at full health must start in Butterfly form");
-        Assert.True(engine.Player.IsFlying, "Butterfly form at full health must have flight enabled (gravity OFF)");
+        Assert.True(engine.Player.IsButterflyForm, "Nature theme at 8 lives must start in Butterfly form");
+        Assert.True(engine.Player.IsFlying, "Butterfly form must have flight enabled (gravity OFF)");
         Assert.False(engine.Player.IsLowProfile);
 
         // Butterfly can shoot leaves while flying!
@@ -71,12 +71,27 @@ public class NatureGardenThemeTests
         }
         Assert.True(hasLeafShot, "Flying Butterfly must be able to shoot leaf projectiles");
 
-        // Taking 1 damage (MaxHealth -> MaxHealth - 1) triggers Butterfly -> Caterpillar metamorphosis & turns gravity ON!
+        // Taking damage across 8 -> 7 -> 6 -> 5 must KEEP Butterfly form (5..8 lives under Butterfly!)
+        for (int expectedHp = 7; expectedHp >= 5; expectedHp--)
+        {
+            engine.Player.InvulnerabilityTimer = 0.0f;
+            engine.Player.TakeDamage(1);
+            Assert.Equal(expectedHp, engine.Player.Health);
+            engine.Update(0.016f);
+
+            Assert.True(engine.Player.IsButterflyForm, $"Player with {expectedHp} lives must remain in Butterfly form");
+            Assert.True(engine.Player.IsFlying, $"Butterfly form with {expectedHp} lives must keep flight enabled");
+            Assert.False(engine.Player.IsLowProfile);
+            Assert.Equal(0.0f, engine.Player.MetamorphosisTimer);
+        }
+
+        // Taking the 5th life (5 -> 4) triggers Butterfly -> Caterpillar metamorphosis & turns gravity ON!
+        engine.Player.InvulnerabilityTimer = 0.0f;
         engine.Player.TakeDamage(1);
-        Assert.Equal(PlayerEntity.MaxHealth - 1, engine.Player.Health);
+        Assert.Equal(4, engine.Player.Health);
         engine.Update(0.016f);
 
-        Assert.False(engine.Player.IsButterflyForm, "Damaged player in Nature theme must revert to Caterpillar form");
+        Assert.False(engine.Player.IsButterflyForm, "Dropping to 4 lives in Nature theme must morph to Caterpillar form");
         Assert.False(engine.Player.IsFlying, "Caterpillar form must turn gravity ON (flight OFF)");
         Assert.True(engine.Player.IsLowProfile, "Caterpillar form must use 1-cell-high low-profile hitbox");
         Assert.Equal(PlayerEntity.LowProfileBoxHeight, engine.Player.BoundingBox.Height);
@@ -87,12 +102,12 @@ public class NatureGardenThemeTests
         for (int f = 0; f < 50; f++) engine.Update(0.016f);
         Assert.Equal(0.0f, engine.Player.MetamorphosisTimer);
 
-        // Collect a MedKit resting at floor level (platformTop - 14 = Position.Y + 10) to heal from (MaxHealth - 1) -> MaxHealth
+        // Collect a MedKit resting at floor level (platformTop - 14 = Position.Y + 10) to heal from 4 -> 5 lives!
         engine.Pickups[0].Spawn(PickupType.MedKit, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 10));
         engine.Update(0.016f);
 
-        Assert.Equal(PlayerEntity.MaxHealth, engine.Player.Health);
-        Assert.True(engine.Player.IsButterflyForm, "Healing back to full health must transform Caterpillar into Butterfly");
+        Assert.Equal(5, engine.Player.Health);
+        Assert.True(engine.Player.IsButterflyForm, "Healing from 4 -> 5 lives must transform Caterpillar back into Butterfly");
         Assert.True(engine.Player.IsFlying, "Emerging Butterfly must disable gravity and start flying");
         Assert.True(engine.Player.MetamorphosisTimer > 0.0f, "Emerging into Butterfly must play metamorphosis animation");
         Assert.True(engine.Player.MetamorphosisToButterfly);
@@ -114,8 +129,8 @@ public class NatureGardenThemeTests
             engine.Grid.SetTile(c, 24, TileType.Solid);
         }
 
-        // Put player in Caterpillar mode on the left, Stag Beetle (HeavyGuard) on the right facing away initially
-        engine.Player.TakeDamage(1);
+        // Put player in Caterpillar mode (4 lives) on the left, Stag Beetle (HeavyGuard) on the right facing away initially
+        engine.Player.TakeDamage(4);
         engine.Player.InvulnerabilityTimer = 0.0f;
         engine.Player.Position = new Vector2f(4 * ts, 24 * ts - 24f);
         engine.Monsters[0].Spawn(77, MonsterType.HeavyGuard, new Vector2f(10 * ts, 24 * ts - 26f), platformY: 24 * ts);
@@ -191,8 +206,8 @@ public class NatureGardenThemeTests
         // col 7 row 22 = Empty (1-cell hole between crates!)
         for (int c = 8; c <= 10; c++) engine.Grid.SetTile(c, 22, TileType.Crate);
 
-        // Switch to Caterpillar mode (damaged, gravity ON) standing on col 5 crate (feet at row 22 * 16 = 352)
-        engine.Player.TakeDamage(1);
+        // Switch to Caterpillar mode (4 lives, gravity ON) standing on col 5 crate (feet at row 22 * 16 = 352)
+        engine.Player.TakeDamage(4);
         engine.Player.InvulnerabilityTimer = 0.0f;
         engine.Player.Position = new Vector2f(5 * ts, 22 * ts - 24f);
         engine.Player.IsGrounded = true;
@@ -283,5 +298,85 @@ public class NatureGardenThemeTests
         short lastR = BitConverter.ToInt16(bytes, bytes.Length - 2);
         Assert.True(Math.Abs(firstL - lastL) <= 32, $"Loop seam left channel click detected: first={firstL}, last={lastL}");
         Assert.True(Math.Abs(firstR - lastR) <= 32, $"Loop seam right channel click detected: first={firstR}, last={lastR}");
+    }
+
+    [Fact]
+    public void NatureGarden_TwoWideCaterpillar_DescendsOneCellStairShaft_WithCrawlingAnimation()
+    {
+        var engine = new GameEngine("CATERPILLAR_STAIR_DESCENT");
+        engine.SetTheme(5);
+        int ts = PhysicsConstants.TileSize;
+
+        for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
+        for (int i = 0; i < engine.Pickups.Length; i++) engine.Pickups[i].IsActive = false;
+
+        // Build solid elevated floor at row 20 (cols 2..12) with a 1-cell ladder shaft at col 6 (rows 20..24)
+        // leading down to a solid lower floor at row 25!
+        for (int c = 2; c <= 12; c++)
+        {
+            for (int r = 15; r < 25; r++) engine.Grid.SetTile(c, r, TileType.Empty);
+            engine.Grid.SetTile(c, 20, TileType.Solid);
+            engine.Grid.SetTile(c, 25, TileType.Solid);
+            engine.Grid.SetTile(c, 26, TileType.Solid);
+        }
+        for (int r = 20; r <= 24; r++)
+        {
+            engine.Grid.SetTile(6, r, TileType.Ladder);
+        }
+
+        // Enter Caterpillar mode (4 lives, 2-wide grounded hitbox) standing directly over the 1-cell ladder at col 6
+        engine.Player.TakeDamage(4);
+        engine.Player.InvulnerabilityTimer = 0.0f;
+        engine.Player.Position = new Vector2f(6 * ts, 20 * ts - 24f);
+        engine.Player.IsGrounded = true;
+        engine.Update(0.016f);
+
+        Assert.False(engine.Player.IsButterflyForm);
+        Assert.True(engine.Player.UsesWideCaterpillarBox, "Standing Caterpillar must keep 2-wide hitbox");
+
+        // Pressing Down over the 1-cell stair shaft lets the 2-wide Caterpillar curl onto the stair and crawl down!
+        engine.Input.HandleKeyDown("ArrowDown");
+        bool enteredClimb = false;
+        bool advancedClimbAnim = false;
+        FrameBuffer? climbDownFb = null;
+
+        for (int f = 0; f < 65; f++)
+        {
+            engine.Update(0.016f);
+            if (engine.Player.IsClimbing && engine.Player.State == PlayerState.Climbing)
+            {
+                enteredClimb = true;
+                if (engine.Player.ClimbAnimTimer > 0.1f)
+                {
+                    advancedClimbAnim = true;
+                    if (climbDownFb == null)
+                    {
+                        climbDownFb = new FrameBuffer();
+                        engine.CurrentTheme.DrawPlayer(climbDownFb, engine.Player, 40, 40);
+                    }
+                }
+            }
+            if (engine.Player.Position.Y + 24f >= 25 * ts - 0.5f) break;
+        }
+        engine.Input.HandleKeyUp("ArrowDown");
+
+        Assert.True(enteredClimb, "Pressing Down on a 1-cell stair must switch Caterpillar into Climbing state.");
+        Assert.True(advancedClimbAnim, "Descending the 1-cell stair must animate ClimbAnimTimer.");
+        float finalFeetY = engine.Player.Position.Y + 24f;
+        Assert.True(finalFeetY >= 24.8f * ts,
+            $"Caterpillar must descend all the way down the 1-cell stair to row 25 (reached feetY={finalFeetY:F1}, target={25 * ts}).");
+
+        // Verify descending crawl visual differs from ascending crawl visual (head-down vs head-up crawl on stair)
+        Assert.NotNull(climbDownFb);
+        var climbUpPlayer = new PlayerEntity(new Vector2f(40, 40))
+        {
+            IsLowProfile = true,
+            IsClimbing = true,
+            State = PlayerState.Climbing,
+            ClimbAnimTimer = 0.15f
+        };
+        var climbUpFb = new FrameBuffer();
+        engine.CurrentTheme.DrawPlayer(climbUpFb, climbUpPlayer, 40, 40);
+        Assert.NotEqual(climbUpFb.Pixels, climbDownFb!.Pixels);
     }
 }

@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.7.42";
-    public const string BuildTag = "Unified controls, Cheat Guide popup, S/M audio hotkeys, sky bulkheads & vertical-tracking drones, full art & animation overhaul";
+    public const string Version = "0.7.43";
+    public const string BuildTag = "Nature theme: 5..8 Butterfly / 1..4 Caterpillar metamorphosis threshold & 2-wide Caterpillar 1-cell stair descent";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

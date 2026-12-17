@@ -321,7 +321,7 @@ public sealed class FrameBuffer
     /// Blits a static <see cref="EgaSprite"/> onto the framebuffer with support for
     /// transparency, horizontal mirroring, and automatic damage hit-flash.
     /// </summary>
-    public void DrawSprite(EgaSprite sprite, int screenX, int screenY, bool flipX = false, bool hitFlash = false)
+    public void DrawSprite(EgaSprite sprite, int screenX, int screenY, bool flipX = false, bool hitFlash = false, bool flipY = false)
     {
         int drawX = screenX + sprite.OffsetX;
         int drawY = screenY + sprite.OffsetY;
@@ -341,7 +341,8 @@ public sealed class FrameBuffer
         for (int sy = startSy; sy < endSy; sy++)
         {
             int dstRowOffset = (drawY + sy) * Width;
-            int srcRowOffset = sy * w;
+            int sampleY = flipY ? (h - 1 - sy) : sy;
+            int srcRowOffset = sampleY * w;
 
             for (int sx = startSx; sx < endSx; sx++)
             {
