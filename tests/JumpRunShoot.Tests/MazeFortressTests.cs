@@ -371,4 +371,40 @@ public class MazeFortressTests
         Assert.Equal(150, BossEntity.CalculateMaxHealth(1));
         Assert.Equal(190, BossEntity.CalculateMaxHealth(2));
     }
+
+    [Fact]
+    public void MazeBossRoom_DoesNotRenderHorizontalEnergyFireWallBarrier()
+    {
+        var fb = new FrameBuffer();
+        uint bgColor = EgaPalette.GetRgba(EgaColorIndex.Blue);
+        var camera = new Camera2D();
+
+        for (int themeIdx = 0; themeIdx < ThemeRegistry.AllThemes.Length; themeIdx++)
+        {
+            var assets = ThemeRegistry.AllThemes[themeIdx].Assets;
+            var boss = new BossEntity();
+            boss.SpawnInMazeChamber(
+                stage: 1,
+                chamberLeftX: 0f,
+                chamberRightX: 300f,
+                floorY: 180f,
+                spriteWidth: assets.BossSprites![0].Width,
+                spriteHeight: assets.BossSprites[0].Height,
+                isFloating: assets.ZeroGravity,
+                spawnOnRightSide: true);
+            Assert.True(boss.IsInMazeChamber);
+
+            fb.Clear(EgaColorIndex.Blue);
+
+            GameRenderer.DrawBoss(fb, assets, boss, camera);
+
+            // Boss sprite sits at x <= chamberRightX - 20; RightBarrierX is at x=296.
+            // In Maze Boss Rooms (enclosed by solid walls), no vertical fire/energy barrier may be drawn at x=296.
+            int barrierX = camera.WorldToScreenX(boss.RightBarrierX);
+            for (int y = 24; y <= 160; y += 8)
+            {
+                Assert.Equal(bgColor, fb.Pixels[y * FrameBuffer.Width + barrierX]);
+            }
+        }
+    }
 }

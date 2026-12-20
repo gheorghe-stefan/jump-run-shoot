@@ -443,24 +443,28 @@ public static class GameRenderer
     {
         if (!boss.IsActive || assets.BossSprites is not { Length: >= 2 }) return;
 
-        // 1. Pulsing vertical right-edge energy barrier blocking rightward bypass until the boss is defeated
-        int barrierX = camera.WorldToScreenX(boss.RightBarrierX);
-        if (barrierX >= -4 && barrierX < FrameBuffer.Width + 4)
+        // 1. Pulsing vertical right-edge energy barrier blocking rightward bypass until the boss is defeated.
+        // Only drawn in open horizontal endless mode; Maze Boss Hangars are already enclosed by solid fortress walls.
+        if (!boss.IsInMazeChamber)
         {
-            int topY = 16;
-            int botY = Math.Min(FrameBuffer.Height - 1, camera.WorldToScreenY(boss.FloorY));
-            bool pulse = ((int)(boss.AnimTimer * 10.0f) % 2 == 0);
-            EgaColorIndex edgeCol = assets.ZeroGravity
-                ? (pulse ? EgaColorIndex.BrightCyan : EgaColorIndex.BrightMagenta)
-                : (pulse ? EgaColorIndex.BrightRed : EgaColorIndex.Yellow);
-            EgaColorIndex coreCol = pulse ? EgaColorIndex.BrightWhite : EgaColorIndex.Yellow;
-
-            fb.FillRect(barrierX - 1, topY, 4, Math.Max(0, botY - topY), EgaColorIndex.Black);
-            fb.DrawVLine(barrierX, topY, Math.Max(0, botY - topY), edgeCol);
-            fb.DrawVLine(barrierX + 1, topY, Math.Max(0, botY - topY), coreCol);
-            for (int y = topY + ((int)(boss.AnimTimer * 40.0f) % 12); y < botY; y += 12)
+            int barrierX = camera.WorldToScreenX(boss.RightBarrierX);
+            if (barrierX >= -4 && barrierX < FrameBuffer.Width + 4)
             {
-                fb.DrawSparkle(barrierX, y, EgaColorIndex.BrightWhite);
+                int topY = 16;
+                int botY = Math.Min(FrameBuffer.Height - 1, camera.WorldToScreenY(boss.FloorY));
+                bool pulse = ((int)(boss.AnimTimer * 10.0f) % 2 == 0);
+                EgaColorIndex edgeCol = assets.ZeroGravity
+                    ? (pulse ? EgaColorIndex.BrightCyan : EgaColorIndex.BrightMagenta)
+                    : (pulse ? EgaColorIndex.BrightRed : EgaColorIndex.Yellow);
+                EgaColorIndex coreCol = pulse ? EgaColorIndex.BrightWhite : EgaColorIndex.Yellow;
+
+                fb.FillRect(barrierX - 1, topY, 4, Math.Max(0, botY - topY), EgaColorIndex.Black);
+                fb.DrawVLine(barrierX, topY, Math.Max(0, botY - topY), edgeCol);
+                fb.DrawVLine(barrierX + 1, topY, Math.Max(0, botY - topY), coreCol);
+                for (int y = topY + ((int)(boss.AnimTimer * 40.0f) % 12); y < botY; y += 12)
+                {
+                    fb.DrawSparkle(barrierX, y, EgaColorIndex.BrightWhite);
+                }
             }
         }
 

@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.9.2";
-    public const string BuildTag = "Remove red dithered corner rectangle artifact during Invulnerability Shield & tighten stage banner width";
+    public const string Version = "0.9.3";
+    public const string BuildTag = "Remove horizontal energy/fire wall barrier inside Maze Boss Rooms";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";
