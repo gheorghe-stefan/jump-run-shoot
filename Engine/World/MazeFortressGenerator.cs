@@ -41,7 +41,7 @@ public static class MazeFortressGenerator
         };
     }
 
-    public static MazeStageState Generate(string seed, int stageNumber)
+    public static MazeStageState Generate(string seed, int stageNumber, bool isZeroGravity = false)
     {
         int stage = Math.Max(1, stageNumber);
         var (roomCols, roomRows) = GetStageDimensions(stage);
@@ -516,7 +516,7 @@ public static class MazeFortressGenerator
             PickupType.RapidFire,
             PickupType.SpreadShot,
             PickupType.PiercingPlasma,
-            PickupType.HighJumpBoots,
+            isZeroGravity ? PickupType.ItemMagnet : PickupType.HighJumpBoots,
             PickupType.Invulnerability
         };
         int powerupCursor = 0;

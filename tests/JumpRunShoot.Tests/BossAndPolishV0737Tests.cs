@@ -113,9 +113,9 @@ public class BossAndPolishV0737Tests
     }
 
     [Fact]
-    public void BossEncounters_EnabledOnlyOnFirstFourThemes_WithLoadedBossSprites()
+    public void BossEncounters_EnabledOnAllSixThemes_WithLoadedBossSprites()
     {
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < ThemeRegistry.AllThemes.Length; i++)
         {
             var theme = ThemeRegistry.AllThemes[i];
             Assert.True(theme.HasBossEncounters, $"Theme '{theme.Name}' must have Boss encounters enabled.");
@@ -124,13 +124,12 @@ public class BossAndPolishV0737Tests
             Assert.InRange(theme.Assets.BossSprites[0].Width, 130, 184);
             Assert.InRange(theme.Assets.BossSprites[0].Height, 130, 162);
             Assert.False(string.IsNullOrWhiteSpace(theme.Assets.BossDisplayName));
-            Assert.True(theme.Assets.BossMuzzleOffsetX >= 8 && theme.Assets.BossMuzzleOffsetX <= 60);
-            Assert.True(theme.Assets.BossMuzzleOffsetY >= 50 && theme.Assets.BossMuzzleOffsetY <= 110);
+            Assert.True(theme.Assets.BossMuzzleOffsetX >= 8 && theme.Assets.BossMuzzleOffsetX <= 64);
+            Assert.True(theme.Assets.BossMuzzleOffsetY >= 30 && theme.Assets.BossMuzzleOffsetY <= 110);
         }
 
-        // Polar (4) and Nature (5) skip bosses for now
-        Assert.False(ThemeRegistry.AllThemes[4].HasBossEncounters);
-        Assert.False(ThemeRegistry.AllThemes[5].HasBossEncounters);
+        Assert.Equal("POLAR BEHEMOTH", ThemeRegistry.AllThemes[4].Assets.BossDisplayName);
+        Assert.Equal("GIANT CATERPILLAR", ThemeRegistry.AllThemes[5].Assets.BossDisplayName);
     }
 
     [Fact]
@@ -201,12 +200,16 @@ public class BossAndPolishV0737Tests
     }
 
     [Theory]
-    [InlineData(1)] // Forest (Emerald Dragon — horizontal Boss Arena; Duke Maze Boss tested in MazeFortressTests)
+    [InlineData(0)] // Duke (Mecha-Titan)
+    [InlineData(1)] // Forest (Emerald Dragon)
     [InlineData(2)] // Underwater (Abyss Leviathan Whale)
     [InlineData(3)] // Space (Dreadnought)
+    [InlineData(4)] // Polar (Polar Behemoth)
+    [InlineData(5)] // Nature (Giant Caterpillar)
     public void BossEncounter_TriggersPromptSfx_BlocksRightAllowsRetreat_FiresMultiDirectional_AdvancesStage(int themeIndex)
     {
         var engine = new GameEngine("BOSS_FIGHT_SEED");
+        engine.SetHorizontalEndlessMode();
         engine.SetTheme(themeIndex);
         engine.ConsumeAudioFlags();
 

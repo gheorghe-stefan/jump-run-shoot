@@ -341,6 +341,7 @@ public class CrouchAndPolishTests
         var engine = new GameEngine("AIR_CROUCH_TUNNEL");
         engine.SetTheme(4); // Polar Adventure
         int ts = PhysicsConstants.TileSize;
+        engine.ActiveMaze?.MonsterSpawns.Clear();
         for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
 
         for (int c = 2; c <= 13; c++)

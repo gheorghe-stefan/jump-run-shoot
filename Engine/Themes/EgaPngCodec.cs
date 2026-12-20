@@ -249,7 +249,7 @@ public static class EgaPngCodec
             ItemMagnetBadge = LoadNullableOptional("badge_magnet.png", () => null),
             SpreadShotBadge = LoadOptional("badge_spread.png", () => DefaultTheme.BakeBadge("3", EgaColorIndex.Yellow, EgaColorIndex.BrightRed)),
 
-            // 7. Stage Boss Sprites (optional: duke Robot, forest Dragon, underwater Whale, space Dreadnought)
+            // 7. Stage Boss Sprites (all 6 themes: duke Robot, forest Dragon, underwater Whale, space Dreadnought, polar Bear, nature Caterpillar)
             BossSprites = LoadOptionalBossFrames(),
             BossDisplayName = themeId switch
             {
@@ -257,6 +257,8 @@ public static class EgaPngCodec
                 "forest" => "EMERALD DRAGON",
                 "underwater" => "ABYSS LEVIATHAN",
                 "space" => "DREADNOUGHT",
+                "polar" => "POLAR BEHEMOTH",
+                "nature" => "GIANT CATERPILLAR",
                 _ => string.Empty
             },
             BossMuzzleOffsetX = themeId switch
@@ -265,6 +267,8 @@ public static class EgaPngCodec
                 "forest" => 48,
                 "underwater" => 14,
                 "space" => 15,
+                "polar" => 56,
+                "nature" => 54,
                 _ => 14
             },
             BossMuzzleOffsetY = themeId switch
@@ -273,6 +277,8 @@ public static class EgaPngCodec
                 "forest" => 72,
                 "underwater" => 76,
                 "space" => 81,
+                "polar" => 38,
+                "nature" => 71,
                 _ => 76
             }
         };

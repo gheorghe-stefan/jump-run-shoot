@@ -236,7 +236,7 @@ public class WorldGeneratorDiversityTests
         foreach (var seed in seeds)
         {
             var engine = new GameEngine(seed);
-            engine.SetTheme(1); // Horizontal WorldGenerator chunk streaming
+            engine.SetHorizontalEndlessMode();
             for (int chunkIdx = 0; chunkIdx <= 15; chunkIdx++)
             {
                 engine.PopulateChunkEntities(chunkIdx);
@@ -271,7 +271,7 @@ public class WorldGeneratorDiversityTests
         foreach (var seed in seeds)
         {
             var engine = new GameEngine(seed);
-            engine.SetTheme(1); // Horizontal WorldGenerator chunk streaming
+            engine.SetHorizontalEndlessMode();
             for (int chunkIdx = 0; chunkIdx <= 20; chunkIdx++)
             {
                 engine.PopulateChunkEntities(chunkIdx);

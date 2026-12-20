@@ -494,8 +494,8 @@ public class DefaultThemeRenderingTests
             ("forest", 52),
             ("underwater", 49),
             ("space", 49),
-            ("polar", 59),
-            ("nature", 55),
+            ("polar", 63),
+            ("nature", 59),
         };
         foreach (var (themeFolder, expectedCount) in expectedCounts)
         {

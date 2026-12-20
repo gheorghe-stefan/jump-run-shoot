@@ -11,16 +11,23 @@ namespace JumpRunShoot.Tests;
 public class MazeFortressTests
 {
     [Fact]
-    public void DukeTheme_StartsInBigProceduralMazeStage_WhileOtherThemesStayHorizontal()
+    public void AllSixThemes_UseProceduralMazeStages_WithThemeSpecificBossesAndStageProgression()
     {
-        var engine = new GameEngine("DUKE_MAZE_ALPHA");
+        var engine = new GameEngine("ALL_THEMES_MAZE_ALPHA");
 
-        Assert.Equal(0, engine.CurrentThemeIndex);
-        Assert.True(engine.CurrentTheme.UsesMazeStages);
-        Assert.True(engine.IsMazeModeActive);
-        Assert.NotNull(engine.ActiveMaze);
-        Assert.True(engine.Grid.IsFiniteMaze);
-        Assert.Equal(1, engine.CurrentStage);
+        // All 6 themes run multi-floor procedural Maze Stages with their own 4-frame Stage Boss!
+        for (int themeIdx = 0; themeIdx < ThemeRegistry.AllThemes.Length; themeIdx++)
+        {
+            var theme = ThemeRegistry.AllThemes[themeIdx];
+            Assert.True(theme.UsesMazeStages, $"Theme {themeIdx} ({theme.Name}) must use Maze Stages.");
+            Assert.True(theme.HasBossEncounters, $"Theme {themeIdx} ({theme.Name}) must have a Stage Boss.");
+            Assert.NotNull(theme.Assets.BossSprites);
+            Assert.Equal(4, theme.Assets.BossSprites!.Length);
+
+            engine.SetTheme(themeIdx);
+            Assert.True(engine.IsMazeModeActive);
+            Assert.True(engine.Grid.IsFiniteMaze);
+        }
 
         // Stage 1 is a dense 8x7 = 56-room fortress (122x51 tiles) packed with platforms, monsters & goodies
         Assert.Equal(8, engine.ActiveMaze!.RoomCols);
@@ -37,20 +44,39 @@ public class MazeFortressTests
         Assert.True(engine.ActiveMaze.MonsterSpawns.Count >= 55, $"Dense rooms should pack abundant monsters (found {engine.ActiveMaze.MonsterSpawns.Count}).");
         Assert.True(engine.ActiveMaze.PickupSpawns.Count >= 120, $"Dense rooms should pack abundant goodies (found {engine.ActiveMaze.PickupSpawns.Count}).");
 
-        // All other 5 themes keep classic horizontal scrolling for now
-        for (int themeIdx = 1; themeIdx < ThemeRegistry.AllThemes.Length; themeIdx++)
-        {
-            Assert.False(ThemeRegistry.AllThemes[themeIdx].UsesMazeStages,
-                $"Theme {themeIdx} ({ThemeRegistry.AllThemes[themeIdx].Name}) should keep horizontal mode for now.");
-            engine.SetTheme(themeIdx);
-            Assert.False(engine.IsMazeModeActive);
-            Assert.False(engine.Grid.IsFiniteMaze);
-        }
-
-        // Switching back to Duke re-enters Maze Mode cleanly
-        engine.SetTheme(0);
+        // Switching themes mid-maze preserves active fortress & collected keycards in-place!
+        engine.Player.HasRedKeycard = true;
+        engine.SetTheme(4); // Polar Behemoth
         Assert.True(engine.IsMazeModeActive);
-        Assert.True(engine.Grid.IsFiniteMaze);
+        Assert.True(engine.Player.HasRedKeycard);
+        Assert.Equal("POLAR BEHEMOTH", engine.CurrentTheme.Assets.BossDisplayName);
+
+        // Entering Polar Boss Hangar spawns Polar Behemoth, defeating it advances to Stage 2; same for Nature Giant Caterpillar!
+        foreach (int bossThemeIdx in new[] { 4, 5 })
+        {
+            var e = new GameEngine($"MAZE_BOSS_THEME_{bossThemeIdx}");
+            e.SetTheme(bossThemeIdx);
+            var ch = e.ActiveMaze!.BossChamber;
+            float entryX = ch.EntranceOnLeft ? ch.LeftPx + 32f : ch.RightPx - 48f;
+            e.Player.Position = new Vector2f(entryX, ch.FloorPx - 24f);
+            e.Update(0.016f);
+
+            Assert.True(e.ActiveBoss.IsActive, $"Theme {bossThemeIdx}: Boss must spawn in Boss Hangar.");
+            e.ActiveBoss.Health = 1;
+            e.Projectiles[0].Spawn(
+                new Vector2f(e.ActiveBoss.Position.X + 20f, e.ActiveBoss.Position.Y + 40f),
+                new Vector2f(200f, 0f), damage: 2, fromPlayer: true);
+            e.Update(0.016f);
+
+            Assert.False(e.ActiveBoss.IsActive);
+            Assert.Equal(2, e.CurrentStage);
+            Assert.True(e.StageClearTransitionTimer > 0f);
+
+            e.Input.HandleKeyDown("Enter");
+            e.Update(0.016f);
+            e.Input.HandleKeyUp("Enter");
+            Assert.Equal(2, e.ActiveMaze!.StageNumber);
+        }
     }
 
     [Fact]

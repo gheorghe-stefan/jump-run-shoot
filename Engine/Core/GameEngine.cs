@@ -26,6 +26,7 @@ public sealed class GameEngine
 
     public MazeStageState? ActiveMaze { get; private set; }
     public bool IsMazeModeActive => ActiveMaze != null;
+    public bool ForceHorizontalEndlessMode { get; private set; }
     public float StageClearTransitionTimer { get; private set; }
     public float ShockwaveTimer { get; private set; }
     public const float ShockwaveDuration = 0.45f;
@@ -33,6 +34,19 @@ public sealed class GameEngine
     private float _lockedDoorNotifyCooldown;
     private readonly HashSet<int> _activeMazeMonsterIndices = new();
     private readonly HashSet<int> _activeMazePickupIndices = new();
+
+    /// <summary>
+    /// Switches the engine into classic endless horizontal WorldGenerator chunk streaming mode
+    /// (used by DEMO AutoPilot mode and horizontal streaming unit tests).
+    /// </summary>
+    public void SetHorizontalEndlessMode()
+    {
+        ForceHorizontalEndlessMode = true;
+        if (IsMazeModeActive)
+        {
+            ExitMazeModeToHorizontal(preservePlayerProgress: false);
+        }
+    }
 
     public void StartDemoMode()
     {
@@ -113,7 +127,7 @@ public sealed class GameEngine
         SyncThemeMetamorphosis(triggerTransitionAnimation: false);
         SyncBossToCurrentTheme();
 
-        bool wantsMaze = CurrentTheme.UsesMazeStages && !IsDemoMode;
+        bool wantsMaze = CurrentTheme.UsesMazeStages && !IsDemoMode && !ForceHorizontalEndlessMode;
         if (wantsMaze && !IsMazeModeActive)
         {
             EnterMazeStage(CurrentStage, preservePlayerProgress: true);
@@ -338,7 +352,7 @@ public sealed class GameEngine
         }
         CurrentStage = 1;
         ActiveBoss.Reset();
-        if (CurrentTheme.UsesMazeStages && !IsDemoMode)
+        if (CurrentTheme.UsesMazeStages && !IsDemoMode && !ForceHorizontalEndlessMode)
         {
             EnterMazeStage(1, preservePlayerProgress: false);
         }
@@ -379,7 +393,7 @@ public sealed class GameEngine
         DeathMessage = string.Empty;
         PendingAudioFlags = 0;
 
-        if (CurrentTheme.UsesMazeStages && !IsDemoMode)
+        if (CurrentTheme.UsesMazeStages && !IsDemoMode && !ForceHorizontalEndlessMode)
         {
             EnterMazeStage(1, preservePlayerProgress: false);
             return;
@@ -409,7 +423,7 @@ public sealed class GameEngine
     {
         int stage = Math.Max(1, stageNumber);
         CurrentStage = stage;
-        ActiveMaze = MazeFortressGenerator.Generate(CurrentSeed, stage);
+        ActiveMaze = MazeFortressGenerator.Generate(CurrentSeed, stage, isZeroGravity: CurrentTheme.ZeroGravity);
         Grid.LoadFiniteGrid(ActiveMaze.WidthTiles, ActiveMaze.HeightTiles, ActiveMaze.Tiles);
 
         _populatedChunks.Clear();
@@ -1894,7 +1908,9 @@ public sealed class GameEngine
                 Camera.X,
                 Camera.ViewportWidth,
                 bossShotPositions,
-                bossShotVelocities);
+                bossShotVelocities,
+                Camera.Y,
+                Camera.ViewportHeight);
 
             if (shotsFired > 0)
             {

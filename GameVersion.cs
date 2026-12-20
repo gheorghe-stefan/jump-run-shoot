@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.8.2";
-    public const string BuildTag = "Gameplay-meaningful themed pickups across all 6 themes: Charge-to-Heal cells, 1-Hit Armor shields, and EMP/Upgrade Shockwave relics";
+    public const string Version = "0.9.0";
+    public const string BuildTag = "All 6 themes upgraded to Procedural Maze Stages with Stage Bosses (new Polar Behemoth Bear & Giant Caterpillar bosses!)";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

@@ -157,6 +157,7 @@ public sealed class BossEntity
         IsActive = true;
         Stage = Math.Max(1, stage);
         ArenaStartChunk = -1;
+        SpawnedOnRightSide = spawnOnRightSide;
         ArenaLeftX = chamberLeftX;
         ArenaRightX = chamberRightX;
         MaxCameraX = MathF.Max(chamberLeftX, chamberRightX - 320.0f);
@@ -229,13 +230,18 @@ public sealed class BossEntity
     /// Updates boss patrol/gliding motion, tracks the player's side (turning around if the player
     /// slips behind its back!), and emits periodic 360-degree multi-directional attack volleys.
     /// </summary>
+    public bool SpawnedOnRightSide = true;
+    public bool IsInMazeChamber => ArenaStartChunk < 0;
+
     public int Update(
         float dt,
         Vector2f playerPos,
         float cameraX,
         int viewportWidth,
         Span<Vector2f> outPositions,
-        Span<Vector2f> outVelocities)
+        Span<Vector2f> outVelocities,
+        float cameraY = 0f,
+        int viewportHeight = 184)
     {
         if (!IsActive) return 0;
 
@@ -244,8 +250,10 @@ public sealed class BossEntity
         if (AttackAnimTimer > 0f) AttackAnimTimer = MathF.Max(0f, AttackAnimTimer - dt);
 
         // Temporary HP bar & active shooting engage while the boss arena is on/near screen.
-        // If player retreats far left to gather health/powerups, boss pauses firing and hides HUD bar until player returns.
-        IsEngagedOnScreen = (cameraX + viewportWidth >= Position.X - 48.0f) && (cameraX <= RightBarrierX + 32.0f);
+        // In multi-floor mazes, also verify vertical overlap so the boss never fires through ceilings from other floors.
+        bool onScreenX = (cameraX + viewportWidth >= Position.X - 48.0f) && (cameraX <= RightBarrierX + 32.0f);
+        bool onScreenY = !IsInMazeChamber || (cameraY + viewportHeight >= FloorY - 320.0f && cameraY <= FloorY + 32.0f);
+        IsEngagedOnScreen = onScreenX && onScreenY;
 
         // Turn to face the player whenever they cross behind the boss's back (with 12px hysteresis deadzone)
         float bossCenterX = Position.X + Width * 0.5f;
@@ -259,8 +267,18 @@ public sealed class BossEntity
             Facing = Direction.Left;
         }
 
-        float patrolMinX = MaxCameraX + 108.0f;
-        float patrolMaxX = RightBarrierX - Width - 12.0f;
+        float patrolMinX;
+        float patrolMaxX;
+        if (IsInMazeChamber && !SpawnedOnRightSide)
+        {
+            patrolMinX = ArenaLeftX + 12.0f;
+            patrolMaxX = MathF.Min(ArenaLeftX + 170.0f, RightBarrierX - Width - 12.0f);
+        }
+        else
+        {
+            patrolMinX = MaxCameraX + 108.0f;
+            patrolMaxX = RightBarrierX - Width - 12.0f;
+        }
         if (patrolMinX > patrolMaxX)
         {
             patrolMinX = patrolMaxX;
