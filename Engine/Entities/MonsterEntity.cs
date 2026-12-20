@@ -88,7 +88,7 @@ public sealed class MonsterEntity
                 Velocity = new Vector2f(-35.0f, 0);
                 ScoreReward = CalculateScoreReward(MaxHealth);
                 TouchDamage = 1;
-                ActionTimer = 0.0f;
+                ActionTimer = 1.1f;
                 break;
 
             case MonsterType.HoverDrone:
@@ -98,7 +98,7 @@ public sealed class MonsterEntity
                 Velocity = new Vector2f(-40.0f, 0);
                 ScoreReward = CalculateScoreReward(MaxHealth);
                 TouchDamage = 1;
-                ActionTimer = 2.0f;
+                ActionTimer = 1.25f;
                 break;
 
             case MonsterType.CeilingTurret:
@@ -108,7 +108,7 @@ public sealed class MonsterEntity
                 Velocity = Vector2f.Zero;
                 ScoreReward = CalculateScoreReward(MaxHealth);
                 TouchDamage = 1;
-                ActionTimer = 1.8f;
+                ActionTimer = 1.15f;
                 break;
 
             case MonsterType.MechaHound:
@@ -139,7 +139,7 @@ public sealed class MonsterEntity
         }
     }
 
-    public void Update(float dt, ITileMap grid, Vector2f playerPos, out bool wantsShoot, out Vector2f shootPos, out Vector2f shootVel, out int shootDamage, bool isGravityMode = true, bool heavyGuardMeleeOnly = false)
+    public void Update(float dt, ITileMap grid, Vector2f playerPos, out bool wantsShoot, out Vector2f shootPos, out Vector2f shootVel, out int shootDamage, bool isGravityMode = true, bool heavyGuardMeleeOnly = false, bool aggressiveShooters = true)
     {
         wantsShoot = false;
         shootPos = Vector2f.Zero;
@@ -295,19 +295,47 @@ public sealed class MonsterEntity
                     Position.X = nextGroundX;
                 }
 
-                // Heavy guard periodic shooting (disabled for melee-only Stag Beetle in Nature theme!)
+                // Aggressive ground shooting:
+                // - HeavyGuard spots player, faces them, and fires fast heavy bolts every 1.45s (disabled for melee-only Nature Stag Beetle!)
+                // - PatrolDroid spots player on same horizontal tier and fires rapid blaster bolts every 1.85s!
                 if (Type == MonsterType.HeavyGuard && !heavyGuardMeleeOnly)
                 {
+                    float dxP = (playerPos.X + 8.0f) - (Position.X + Width * 0.5f);
+                    float dyP = (playerPos.Y + 12.0f) - (Position.Y + Height * 0.5f);
+                    if (aggressiveShooters && MathF.Abs(dxP) < 220.0f && MathF.Abs(dyP) < 52.0f)
+                    {
+                        Facing = dxP >= 0 ? Direction.Right : Direction.Left;
+                    }
+
                     ActionTimer -= dt;
                     if (ActionTimer <= 0)
                     {
-                        ActionTimer = 2.5f;
+                        ActionTimer = aggressiveShooters ? 1.45f : 2.5f;
                         wantsShoot = true;
                         shootDamage = 2;
                         // In gravity mode, align bullet Y (Position.Y + 12 = platformTop - 14) with a grounded player's shot (platformTop - 14) so head-on shots cancel out
                         float shootOffsetY = isGravityMode ? 12.0f : 6.0f;
                         shootPos = new Vector2f(Facing == Direction.Right ? Position.X + Width + 2 : Position.X - 8, Position.Y + shootOffsetY);
-                        shootVel = new Vector2f(Facing == Direction.Right ? 180.0f : -180.0f, 0);
+                        float hgSpeed = aggressiveShooters ? 210.0f : 180.0f;
+                        shootVel = new Vector2f(Facing == Direction.Right ? hgSpeed : -hgSpeed, 0);
+                    }
+                }
+                else if (Type == MonsterType.PatrolDroid && aggressiveShooters)
+                {
+                    float dxP = (playerPos.X + 8.0f) - (Position.X + Width * 0.5f);
+                    float dyP = (playerPos.Y + 12.0f) - (Position.Y + Height * 0.5f);
+                    if (MathF.Abs(dxP) < 175.0f && MathF.Abs(dyP) < 24.0f)
+                    {
+                        Facing = dxP >= 0 ? Direction.Right : Direction.Left;
+                        ActionTimer -= dt;
+                        if (ActionTimer <= 0)
+                        {
+                            ActionTimer = 1.85f;
+                            wantsShoot = true;
+                            shootDamage = 1;
+                            shootPos = new Vector2f(Facing == Direction.Right ? Position.X + Width + 2 : Position.X - 6, Position.Y + 4.0f);
+                            shootVel = new Vector2f(Facing == Direction.Right ? 175.0f : -175.0f, 0);
+                        }
                     }
                 }
                 break;
@@ -400,28 +428,61 @@ public sealed class MonsterEntity
                 ActionTimer -= dt;
                 if (ActionTimer <= 0)
                 {
-                    ActionTimer = 3.0f;
+                    float dxP = (playerPos.X + 8.0f) - (Position.X + Width * 0.5f);
+                    float dyP = (playerPos.Y + 12.0f) - (Position.Y + Height * 0.5f);
+                    bool playerInRange = aggressiveShooters && MathF.Abs(dxP) < 210.0f && MathF.Abs(dyP) < 120.0f;
+                    if (playerInRange)
+                    {
+                        Facing = dxP >= 0 ? Direction.Right : Direction.Left;
+                    }
+
+                    ActionTimer = aggressiveShooters ? (playerInRange ? 1.55f : 2.35f) : 3.0f;
                     wantsShoot = true;
                     shootDamage = 1;
                     shootPos = new Vector2f(Facing == Direction.Right ? Position.X + Width + 2 : Position.X - 6, Position.Y + 4);
-                    shootVel = new Vector2f(Facing == Direction.Right ? 200.0f : -200.0f, 0);
+
+                    if (playerInRange && MathF.Abs(dyP) > 14.0f)
+                    {
+                        // Aimed diagonal bolt straight toward the player!
+                        float dist = MathF.Sqrt(dxP * dxP + dyP * dyP);
+                        float aimSpeed = 215.0f;
+                        shootVel = new Vector2f((dxP / dist) * aimSpeed, (dyP / dist) * aimSpeed);
+                    }
+                    else
+                    {
+                        float hSpeed = aggressiveShooters ? 215.0f : 200.0f;
+                        shootVel = new Vector2f(Facing == Direction.Right ? hSpeed : -hSpeed, 0);
+                    }
                 }
                 break;
             }
 
             case MonsterType.CeilingTurret:
             {
-                // Stationary ceiling turret: faces toward player X
-                Facing = playerPos.X > Position.X ? Direction.Right : Direction.Left;
+                // Stationary ceiling turret: faces toward player X and fires aggressively downward (angled toward nearby players!)
+                float dxP = (playerPos.X + 8.0f) - (Position.X + Width * 0.5f);
+                float dyP = (playerPos.Y + 10.0f) - (Position.Y + Height);
+                Facing = dxP >= 0 ? Direction.Right : Direction.Left;
 
                 ActionTimer -= dt;
                 if (ActionTimer <= 0)
                 {
-                    ActionTimer = 2.2f;
+                    ActionTimer = aggressiveShooters ? 1.35f : 2.2f;
                     wantsShoot = true;
                     shootDamage = 1;
                     shootPos = new Vector2f(Position.X + Width * 0.5f - 2.0f, Position.Y + Height + 2.0f);
-                    shootVel = new Vector2f(0, 160.0f); // shoots downward
+
+                    if (aggressiveShooters && dyP > 16.0f && MathF.Abs(dxP) < 130.0f)
+                    {
+                        // Aim downward cone (up to +-35 degrees) toward the player below!
+                        float angle = Math.Clamp(MathF.Atan2(dxP, dyP), -0.61f, 0.61f);
+                        float turretSpeed = 190.0f;
+                        shootVel = new Vector2f(MathF.Sin(angle) * turretSpeed, MathF.Cos(angle) * turretSpeed);
+                    }
+                    else
+                    {
+                        shootVel = new Vector2f(0, aggressiveShooters ? 185.0f : 160.0f);
+                    }
                 }
                 break;
             }

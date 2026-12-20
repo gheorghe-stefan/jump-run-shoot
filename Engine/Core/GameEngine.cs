@@ -516,40 +516,41 @@ public sealed class GameEngine
         int ts = PhysicsConstants.TileSize;
         int playerRc = Math.Clamp((int)MathF.Floor((Player.Position.X / ts - 1) / MazeFortressGenerator.RoomWidth), 0, ActiveMaze.RoomCols - 1);
         int playerRr = Math.Clamp((int)MathF.Floor((Player.Position.Y / ts - 1) / MazeFortressGenerator.RoomHeight), 0, ActiveMaze.RoomRows - 1);
-        const int activeRoomRadius = 2;
+        const int activeRoomRadiusX = 1;
+        const int activeRoomRadiusY = 2;
 
-        // 1. Despawn distant maze monsters outside +-2 room radius (preserving Defeated state)
+        // 1. Despawn distant maze monsters outside 3x5 room window (preserving Defeated state)
         for (int i = 0; i < Monsters.Length; i++)
         {
             if (!Monsters[i].IsActive || Monsters[i].MazeSpawnIndex < 0) continue;
             int idx = Monsters[i].MazeSpawnIndex;
             var sp = ActiveMaze.MonsterSpawns[idx];
-            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius)
+            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadiusX || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadiusY)
             {
                 Monsters[i].IsActive = false;
                 _activeMazeMonsterIndices.Remove(idx);
             }
         }
 
-        // 2. Despawn distant maze pickups outside +-2 room radius (preserving Collected state)
+        // 2. Despawn distant maze pickups outside 3x5 room window (preserving Collected state)
         for (int i = 0; i < Pickups.Length; i++)
         {
             if (!Pickups[i].IsActive || Pickups[i].MazeSpawnIndex < 0) continue;
             int idx = Pickups[i].MazeSpawnIndex;
             var sp = ActiveMaze.PickupSpawns[idx];
-            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius)
+            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadiusX || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadiusY)
             {
                 Pickups[i].IsActive = false;
                 _activeMazePickupIndices.Remove(idx);
             }
         }
 
-        // 3. Materialize undefeated monsters inside the active +-2 room neighborhood
+        // 3. Materialize undefeated monsters inside the active 3x5 room neighborhood
         for (int idx = 0; idx < ActiveMaze.MonsterSpawns.Count; idx++)
         {
             var sp = ActiveMaze.MonsterSpawns[idx];
             if (sp.Defeated || _activeMazeMonsterIndices.Contains(idx)) continue;
-            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius) continue;
+            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadiusX || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadiusY) continue;
 
             int freeSlot = -1;
             for (int m = 0; m < Monsters.Length; m++)
@@ -578,7 +579,7 @@ public sealed class GameEngine
                 bool isKey = sp.Type is PickupType.KeycardRed or PickupType.KeycardGreen or PickupType.KeycardBlue;
                 if (isKey != keycardsOnly) continue;
                 if (sp.Collected || _activeMazePickupIndices.Contains(idx)) continue;
-                if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius) continue;
+                if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadiusX || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadiusY) continue;
 
                 int freeSlot = -1;
                 for (int p = 0; p < Pickups.Length; p++)
@@ -1870,7 +1871,8 @@ public sealed class GameEngine
                 out var shootVel,
                 out int shootDmg,
                 isGravityMode: !CurrentTheme.ZeroGravity && !Player.IsFlying,
-                heavyGuardMeleeOnly: CurrentTheme.HeavyGuardMeleeOnly);
+                heavyGuardMeleeOnly: CurrentTheme.HeavyGuardMeleeOnly,
+                aggressiveShooters: !IsDemoMode);
             if (wantsShoot)
             {
                 SpawnProjectile(shootPos, shootVel, shootDmg, fromPlayer: false);

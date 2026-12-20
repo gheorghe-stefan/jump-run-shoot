@@ -242,9 +242,9 @@ public class BossAndPolishV0737Tests
             "Rightward camera scrolling must be disabled while boss is alive.");
 
         // 3. Retreat left is completely unlocked (screen NOT locked on the left) & temporary HP bar hides off-screen
-        Assert.Equal(100, BossEntity.BaseHealth);
-        engine.ActiveBoss.TakeDamage(10); // 90/100 HP remaining
-        Assert.Equal(90, engine.ActiveBoss.Health);
+        Assert.Equal(150, BossEntity.BaseHealth);
+        engine.ActiveBoss.TakeDamage(10); // 140/150 HP remaining
+        Assert.Equal(140, engine.ActiveBoss.Health);
         float retreatedX = engine.ActiveBoss.ArenaLeftX - 420.0f;
         engine.Player.Position = new Vector2f(retreatedX, floorTopY - 28.0f);
         engine.Camera.SnapTo(engine.Player.Position);
@@ -253,7 +253,7 @@ public class BossAndPolishV0737Tests
             "Camera must scroll left freely so player can retreat for health or powerups.");
         Assert.False(engine.ActiveBoss.IsEngagedOnScreen,
             "Temporary Boss HP bar should hide when player retreats off-screen left.");
-        Assert.Equal(90, engine.ActiveBoss.Health); // Retains HP when returning!
+        Assert.Equal(140, engine.ActiveBoss.Health); // Retains HP when returning!
 
         // 4. Return to boss arena: Camera Y frames the entire screen-tall boss head-to-toe & boss fires from exact weapon/mouth!
         engine.Player.Position = new Vector2f(engine.ActiveBoss.MaxCameraX + 24.0f, floorTopY - 28.0f);
@@ -287,13 +287,13 @@ public class BossAndPolishV0737Tests
                 spawnedAtExactMuzzle = MathF.Abs(activeBossShots[0].Position.X - muzzle.X) <= 6.0f
                                     && MathF.Abs(activeBossShots[0].Position.Y - muzzle.Y) <= 6.0f;
 
-                bool hasUp = false, hasDown = false;
+                float minVy = float.MaxValue, maxVy = float.MinValue;
                 foreach (var s in activeBossShots)
                 {
-                    if (s.Velocity.Y < -10.0f) hasUp = true;
-                    if (s.Velocity.Y > 10.0f) hasDown = true;
+                    if (s.Velocity.Y < minVy) minVy = s.Velocity.Y;
+                    if (s.Velocity.Y > maxVy) maxVy = s.Velocity.Y;
                 }
-                if (hasUp && hasDown)
+                if (maxVy - minVy > 40.0f)
                 {
                     sawMultiDirectionalVolley = true;
                     break;
@@ -348,10 +348,10 @@ public class BossAndPolishV0737Tests
         }
         Assert.True(hasHpBarPixels, "Temporary Boss HP bar must render at the bottom of the screen while engaged.");
 
-        // 6. Deal remaining 90 player shots -> Boss defeated (100 total HP), BossDefeated SFX fires, Stage increments 1 -> 2!
+        // 6. Deal remaining 140 player shots -> Boss defeated (150 total HP), BossDefeated SFX fires, Stage increments 1 -> 2!
         int scoreBeforeKill = engine.Player.Score;
         engine.ConsumeAudioFlags();
-        for (int s = 0; s < 90; s++)
+        for (int s = 0; s < BossEntity.BaseHealth - 10; s++)
         {
             var bossCenter = new Vector2f(engine.ActiveBoss.Position.X + 16.0f, engine.ActiveBoss.Position.Y + engine.ActiveBoss.Height * 0.5f);
             engine.SpawnProjectile(bossCenter, new Vector2f(220.0f, 0f), damage: 1, fromPlayer: true);
@@ -359,7 +359,7 @@ public class BossAndPolishV0737Tests
             if (!engine.ActiveBoss.IsActive) break;
         }
 
-        Assert.False(engine.ActiveBoss.IsActive, "Boss should be defeated after 100 total shots.");
+        Assert.False(engine.ActiveBoss.IsActive, "Boss should be defeated after 150 total shots.");
         Assert.Equal(2, engine.CurrentStage);
         Assert.True(engine.Player.Score >= scoreBeforeKill + 5000);
         int defeatAudio = engine.ConsumeAudioFlags();

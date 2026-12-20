@@ -366,6 +366,7 @@ public class CombatAndPickupsTests
         foreach (int themeIdx in new[] { 0, 1, 2, 3, 4 })
         {
             var engine = new GameEngine("PIERCE_ALL_THEMES");
+            engine.SetHorizontalEndlessMode();
             engine.SetTheme(themeIdx);
 
             // Verify bespoke piercing badge is loaded for every theme

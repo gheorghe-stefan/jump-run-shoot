@@ -12,8 +12,8 @@ namespace JumpRunShoot.Engine.Entities;
 /// </summary>
 public sealed class BossEntity
 {
-    public const int BaseHealth = 100;
-    public const int HealthPerStageStep = 25;
+    public const int BaseHealth = 150;
+    public const int HealthPerStageStep = 40;
 
     public bool IsActive;
     public int Stage = 1;
@@ -340,9 +340,9 @@ public sealed class BossEntity
         ShootCooldown -= dt;
         if (ShootCooldown <= 0f)
         {
-            float baseInterval = MathF.Max(1.05f, 1.80f - (Stage - 1) * 0.14f);
+            float baseInterval = MathF.Max(0.90f, 1.55f - (Stage - 1) * 0.14f);
             ShootCooldown = baseInterval;
-            TelegraphTimer = 0.30f;
+            TelegraphTimer = 0.28f;
         }
 
         return 0;

@@ -243,6 +243,7 @@ public class CrateDestructionAndMonsterCollisionTests
         foreach (int playerRowOffset in new[] { 0, -1 })
         {
             var engine = new GameEngine("TWO_TALL_HITBOX_TEST");
+            engine.SetHorizontalEndlessMode();
             engine.SetTheme(4); // Polar Adventure
 
             for (int c = 3; c <= 15; c++)

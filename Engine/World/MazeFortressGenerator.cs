@@ -562,13 +562,17 @@ public static class MazeFortressGenerator
                         if (!IsColumnProtected(rc, rr, x0 + 7))
                             SetT(x0 + 7, floorRow - 1, TileType.Crate);
 
-                        int turretCol = x0 + rng.NextInt(4, RoomWidth - 5);
+                        int turretCol = x0 + rng.NextInt(3, 7);
                         if (!IsColumnProtected(rc, rr, turretCol))
                             AddAirMonster(MonsterType.CeilingTurret, turretCol, topRow, rc, rr);
+                        int turretCol2 = x0 + rng.NextInt(8, RoomWidth - 3);
+                        if (!IsColumnProtected(rc, rr, turretCol2))
+                            AddAirMonster(MonsterType.CeilingTurret, turretCol2, topRow, rc, rr);
 
                         AddGroundMonster(MonsterType.PatrolDroid, x0 + 4, floorRow, rc, rr);
-                        if (rng.NextBool(0.60f))
-                            AddGroundMonster(MonsterType.PatrolDroid, x0 + 9, floorRow - 3, rc, rr);
+                        AddGroundMonster(MonsterType.PatrolDroid, x0 + 9, floorRow - 3, rc, rr);
+                        if (rng.NextBool(0.65f))
+                            AddAirMonster(MonsterType.HoverDrone, x0 + 7, floorRow - 5, rc, rr);
 
                         AddPickup(PickupType.BlueGem, x0 + 3, floorRow - 4, rc, rr);
                         AddPickup(PickupType.RedRuby, x0 + 5, floorRow - 4, rc, rr);
@@ -613,6 +617,8 @@ public static class MazeFortressGenerator
                             if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 4, TileType.OneWayPlatform);
                         AddPickup(rng.NextBool(0.28f) ? NextPowerup() : PickupType.RedRuby, x0 + 10, floorRow - 5, rc, rr);
                         AddAirMonster(MonsterType.HoverDrone, x0 + 9, floorRow - 3, rc, rr);
+                        AddAirMonster(MonsterType.CeilingTurret, x0 + 3, topRow, rc, rr);
+                        AddGroundMonster(MonsterType.HeavyGuard, x0 + 10, floorRow, rc, rr);
                         break;
                     }
 
@@ -626,9 +632,9 @@ public static class MazeFortressGenerator
                             if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 2, TileType.OneWayPlatform);
 
                         AddAirMonster(MonsterType.HoverDrone, x0 + 6, floorRow - 3, rc, rr);
+                        AddAirMonster(MonsterType.HoverDrone, x0 + 11, floorRow - 5, rc, rr);
                         AddGroundMonster(MonsterType.MechaHound, x0 + 5, floorRow, rc, rr);
-                        if (rng.NextBool(0.45f))
-                            AddAirMonster(MonsterType.CeilingTurret, x0 + 10, topRow, rc, rr);
+                        AddAirMonster(MonsterType.CeilingTurret, x0 + 10, topRow, rc, rr);
 
                         AddPickup(PickupType.BlueGem, x0 + 3, floorRow - 3, rc, rr);
                         AddPickup(PickupType.RedRuby, x0 + 7, floorRow - 5, rc, rr);
@@ -666,8 +672,8 @@ public static class MazeFortressGenerator
                             SetT(x0 + 2, floorRow - 1, TileType.Crate);
                         AddAirMonster(MonsterType.HoverDrone, x0 + 8, floorRow - 5, rc, rr);
                         AddAirMonster(MonsterType.CeilingTurret, x0 + 4, topRow, rc, rr);
-                        if (rng.NextBool(0.45f))
-                            AddGroundMonster(MonsterType.PatrolDroid, x0 + 10, floorRow, rc, rr);
+                        AddAirMonster(MonsterType.CeilingTurret, x0 + 10, topRow, rc, rr);
+                        AddGroundMonster(MonsterType.PatrolDroid, x0 + 10, floorRow, rc, rr);
                         break;
                     }
 
@@ -683,8 +689,8 @@ public static class MazeFortressGenerator
 
                         AddGroundMonster(MonsterType.HeavyGuard, x0 + 8, floorRow, rc, rr);
                         AddGroundMonster(MonsterType.PatrolDroid, x0 + 6, floorRow - 3, rc, rr);
-                        if (rng.NextBool(0.40f))
-                            AddAirMonster(MonsterType.CeilingTurret, x0 + 10, topRow, rc, rr);
+                        AddAirMonster(MonsterType.CeilingTurret, x0 + 10, topRow, rc, rr);
+                        AddAirMonster(MonsterType.HoverDrone, x0 + 3, floorRow - 5, rc, rr);
 
                         AddPickup(PickupType.MedKit, x0 + 10, floorRow - 4, rc, rr);
                         AddPickup(PickupType.RedRuby, x0 + 8, floorRow - 4, rc, rr);
@@ -711,13 +717,16 @@ public static class MazeFortressGenerator
 
                         if (!isKeyRoom)
                         {
-                            AddGroundMonster(rng.NextBool(0.55f) ? MonsterType.HeavyGuard : MonsterType.MechaHound, x0 + 8, floorRow, rc, rr);
+                            AddGroundMonster(MonsterType.HeavyGuard, x0 + 8, floorRow, rc, rr);
                             AddAirMonster(MonsterType.HoverDrone, x0 + 4, floorRow - 5, rc, rr);
+                            AddAirMonster(MonsterType.CeilingTurret, x0 + 10, topRow, rc, rr);
                         }
                         else
                         {
-                            // Guard keycard rooms with an overhead drone or turret
+                            // Guard keycard rooms fiercely with a Heavy Guard + Drone + Turret!
+                            AddGroundMonster(MonsterType.HeavyGuard, x0 + 4, floorRow, rc, rr);
                             AddAirMonster(MonsterType.HoverDrone, x0 + 9, floorRow - 5, rc, rr);
+                            AddAirMonster(MonsterType.CeilingTurret, x0 + 3, topRow, rc, rr);
                         }
                         break;
                     }

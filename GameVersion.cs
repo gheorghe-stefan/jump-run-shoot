@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.9.0";
-    public const string BuildTag = "All 6 themes upgraded to Procedural Maze Stages with Stage Bosses (new Polar Behemoth Bear & Giant Caterpillar bosses!)";
+    public const string Version = "0.9.1";
+    public const string BuildTag = "+50% Boss HP (150 base, +40/stage), more shooter monsters per Maze room, and aggressive aimed enemy fire";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

@@ -188,6 +188,7 @@ public class NatureGardenThemeTests
     public void NatureGarden_TwoWideCaterpillar_BridgesAcrossOneCellGapBetweenBoxes_WithoutFallingIn()
     {
         var engine = new GameEngine("CATERPILLAR_BRIDGE_1CELL");
+        engine.SetHorizontalEndlessMode();
         engine.SetTheme(5);
         int ts = PhysicsConstants.TileSize;
 

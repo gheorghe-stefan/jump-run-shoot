@@ -41,7 +41,7 @@ public class MazeFortressTests
         for (int i = 0; i < engine.ActiveMaze.Tiles.Length; i++)
             if (engine.ActiveMaze.Tiles[i] == TileType.OneWayPlatform) platformTileCount++;
         Assert.True(platformTileCount >= 180, $"Dense rooms should pack abundant catwalk platforms (found {platformTileCount}).");
-        Assert.True(engine.ActiveMaze.MonsterSpawns.Count >= 55, $"Dense rooms should pack abundant monsters (found {engine.ActiveMaze.MonsterSpawns.Count}).");
+        Assert.True(engine.ActiveMaze.MonsterSpawns.Count >= 95, $"Dense rooms should pack abundant aggressive monsters (found {engine.ActiveMaze.MonsterSpawns.Count}).");
         Assert.True(engine.ActiveMaze.PickupSpawns.Count >= 120, $"Dense rooms should pack abundant goodies (found {engine.ActiveMaze.PickupSpawns.Count}).");
 
         // Switching themes mid-maze preserves active fortress & collected keycards in-place!
@@ -331,5 +331,44 @@ public class MazeFortressTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void AggressiveShooters_PatrolDroidHoverDroneTurretAndHeavyGuard_AimAndFireAtPlayer()
+    {
+        var grid = new TileGrid(new WorldGenerator("AGGRESSIVE_SHOOT_TEST"));
+        for (int c = 1; c <= 20; c++)
+        {
+            for (int r = 1; r < 18; r++) grid.SetTile(c, r, TileType.Empty);
+            grid.SetTile(c, 18, TileType.Solid);
+        }
+
+        // 1. PatrolDroid spots same-tier player and fires toward them
+        var droid = new MonsterEntity();
+        droid.Spawn(0, MonsterType.PatrolDroid, new Vector2f(10 * 16f, 18 * 16f - 14f), platformY: 18 * 16f);
+        droid.ActionTimer = 0.01f;
+        droid.Update(0.02f, grid, new Vector2f(14 * 16f, 18 * 16f - 24f), out bool droidShot, out _, out var droidVel, out _);
+        Assert.True(droidShot, "PatrolDroid must shoot aggressively when player is nearby on same tier.");
+        Assert.True(droidVel.X > 150f);
+
+        // 2. HoverDrone aims diagonally toward an elevated/lower player
+        var drone = new MonsterEntity();
+        drone.Spawn(1, MonsterType.HoverDrone, new Vector2f(10 * 16f, 8 * 16f));
+        drone.ActionTimer = 0.01f;
+        drone.Update(0.02f, grid, new Vector2f(14 * 16f, 12 * 16f), out bool droneShot, out _, out var droneVel, out _);
+        Assert.True(droneShot, "HoverDrone must shoot aggressively toward nearby player.");
+        Assert.True(droneVel.X > 50f && droneVel.Y > 50f, "HoverDrone should aim diagonally toward player's elevation.");
+
+        // 3. CeilingTurret angles its downward shot toward nearby player below
+        var turret = new MonsterEntity();
+        turret.Spawn(2, MonsterType.CeilingTurret, new Vector2f(10 * 16f, 2 * 16f));
+        turret.ActionTimer = 0.01f;
+        turret.Update(0.02f, grid, new Vector2f(13 * 16f, 8 * 16f), out bool turretShot, out _, out var turretVel, out _);
+        Assert.True(turretShot);
+        Assert.True(turretVel.Y > 100f && turretVel.X > 20f, "CeilingTurret should angle downward fire toward nearby player.");
+
+        // 4. Boss HP is 50% larger (150 base, +40 per stage)
+        Assert.Equal(150, BossEntity.CalculateMaxHealth(1));
+        Assert.Equal(190, BossEntity.CalculateMaxHealth(2));
     }
 }
