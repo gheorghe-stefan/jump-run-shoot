@@ -32,6 +32,11 @@ public sealed class PlayerEntity
     public int Health = 8;
     public const int MaxHealth = 8;
     public const int ButterflyMinHealth = 5; // Nature theme: 5..8 lives = Butterfly (flight), 1..4 lives = Caterpillar (gravity)
+    public const int EnergyChargeTarget = 10; // Collecting 10 Tier-1 cells restores +1 HP (or triggers 5s Shield Burst at full HP)
+    public const int MaxArmorPips = 2;        // Tier-2 armor pickups grant up to 2 1-hit deflectors protecting HP & powerups
+    public int EnergyCharge = 0;
+    public int ArmorPips = 0;
+    public bool LastHitAbsorbedByArmor = false;
     public int Score = 0;
     public const float PostHitInvulnerabilityDuration = 2.0f; // Increased temporary i-frames after taking damage
     public const float InvulnerabilityPowerupDuration = 10.0f; // 10s temporary invulnerability powerup per pickup
@@ -103,6 +108,9 @@ public sealed class PlayerEntity
         State = PlayerState.Idle;
         IsGrounded = false;
         Health = MaxHealth;
+        EnergyCharge = 0;
+        ArmorPips = 0;
+        LastHitAbsorbedByArmor = false;
         Score = 0;
         IsFlying = false;
         InvulnerabilityTimer = 0.0f;
@@ -696,7 +704,19 @@ public sealed class PlayerEntity
 
     public void TakeDamage(int amount)
     {
+        LastHitAbsorbedByArmor = false;
         if (IsGodMode || HasInvulnerabilityPowerup || InvulnerabilityTimer > 0) return;
+
+        // 1-Hit Armor Deflector absorbs the hit completely, saving both Health and all active Powerups!
+        if (ArmorPips > 0)
+        {
+            ArmorPips--;
+            LastHitAbsorbedByArmor = true;
+            InvulnerabilityTimer = PostHitInvulnerabilityDuration;
+            PendingAudioEvents |= AudioEvent.PlayerDamage;
+            return;
+        }
+
         Health = Math.Max(0, Health - amount);
         InvulnerabilityTimer = PostHitInvulnerabilityDuration; // 2.0s temp i-frames after taking damage
         PendingAudioEvents |= AudioEvent.PlayerDamage;

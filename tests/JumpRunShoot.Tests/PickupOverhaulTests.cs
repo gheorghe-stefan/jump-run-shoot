@@ -1,0 +1,152 @@
+using JumpRunShoot.Engine.Core;
+using JumpRunShoot.Engine.Entities;
+using JumpRunShoot.Engine.Physics;
+using JumpRunShoot.Engine.Themes;
+using JumpRunShoot.Engine.World;
+using Xunit;
+
+namespace JumpRunShoot.Tests;
+
+public class PickupOverhaulTests
+{
+    [Fact]
+    public void Tier1ChargePickup_TenCellsHealDamagedPlayer_AndTriggerShieldBurstAtFullHealth()
+    {
+        var engine = new GameEngine("CHARGE_HEAL_TEST");
+        engine.SetTheme(5); // Nature theme (verify 4->5 HP heals back into Butterfly!)
+        for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
+
+        // Drop to 4 HP (Caterpillar mode)
+        engine.Player.TakeDamage(4);
+        engine.Player.InvulnerabilityTimer = 0f;
+        engine.Update(0.016f);
+        Assert.Equal(4, engine.Player.Health);
+        Assert.False(engine.Player.IsButterflyForm);
+
+        // Collect 9 Tier-1 charge cells -> Charge reaches 9/10, still 4 HP
+        for (int k = 0; k < 9; k++)
+        {
+            engine.Pickups[0].Spawn(PickupType.BlueGem, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 14));
+            engine.Update(0.016f);
+        }
+        Assert.Equal(9, engine.Player.EnergyCharge);
+        Assert.Equal(4, engine.Player.Health);
+
+        // 10th cell fills charge -> resets to 0, restores +1 HP (4 -> 5), and triggers Butterfly metamorphosis!
+        engine.Pickups[0].Spawn(PickupType.BlueGem, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 14));
+        engine.Update(0.016f);
+        Assert.Equal(0, engine.Player.EnergyCharge);
+        Assert.Equal(5, engine.Player.Health);
+        Assert.True(engine.Player.IsButterflyForm, "Charge-to-Heal from 4->5 in Nature must restore Butterfly flight!");
+
+        // At MaxHealth (8), filling 10/10 triggers a 5-second Overcharge Shield Burst!
+        engine.Player.Health = PlayerEntity.MaxHealth;
+        engine.Player.InvulnerabilityPowerupTimer = 0f;
+        for (int k = 0; k < 10; k++)
+        {
+            engine.Pickups[0].Spawn(PickupType.BlueGem, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 8));
+            engine.Update(0.016f);
+        }
+        Assert.Equal(0, engine.Player.EnergyCharge);
+        Assert.True(engine.Player.InvulnerabilityPowerupTimer >= 4.5f, "Full-health Overcharge must grant +5s Shield Burst.");
+    }
+
+    [Fact]
+    public void Tier2ArmorPickup_ProtectsHealthAndAllPowerupsOnHit_CapsAtTwoWithChargeOverflow()
+    {
+        var engine = new GameEngine("ARMOR_PIP_TEST");
+        engine.SetTheme(1); // Forest
+        for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
+
+        engine.Player.HasSpreadShot = true;
+        engine.Player.HasPiercingPlasma = true;
+        engine.Player.HasRapidFire = true;
+        engine.Player.HasHighJumpBoots = true;
+        int startHp = engine.Player.Health;
+
+        // Collect 2 Armor Pips -> reaches MaxArmorPips (2)
+        engine.Pickups[0].Spawn(PickupType.RedRuby, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 10));
+        engine.Update(0.016f);
+        Assert.Equal(1, engine.Player.ArmorPips);
+
+        engine.Pickups[0].Spawn(PickupType.RedRuby, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 10));
+        engine.Update(0.016f);
+        Assert.Equal(2, engine.Player.ArmorPips);
+
+        // 3rd Armor Pip at cap (2/2) converts into +2 EnergyCharge instead of going to waste
+        engine.Pickups[0].Spawn(PickupType.RedRuby, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 10));
+        engine.Update(0.016f);
+        Assert.Equal(2, engine.Player.ArmorPips);
+        Assert.Equal(2, engine.Player.EnergyCharge);
+
+        // Taking a hit consumes 1 Armor Pip and preserves Health + ALL active powerups!
+        engine.Player.InvulnerabilityTimer = 0f;
+        engine.Player.TakeDamage(2);
+        Assert.Equal(1, engine.Player.ArmorPips);
+        Assert.Equal(startHp, engine.Player.Health);
+        Assert.True(engine.Player.LastHitAbsorbedByArmor);
+        Assert.True(engine.Player.HasSpreadShot);
+        Assert.True(engine.Player.HasPiercingPlasma);
+        Assert.True(engine.Player.HasRapidFire);
+        Assert.True(engine.Player.HasHighJumpBoots);
+
+        // Second hit consumes last Armor Pip and STILL saves Health + Powerups!
+        engine.Player.InvulnerabilityTimer = 0f;
+        engine.Player.TakeDamage(2);
+        Assert.Equal(0, engine.Player.ArmorPips);
+        Assert.Equal(startHp, engine.Player.Health);
+        Assert.True(engine.Player.HasSpreadShot);
+
+        // Third hit with 0 Armor Pips deals normal damage and clears powerups
+        engine.Player.InvulnerabilityTimer = 0f;
+        engine.Player.TakeDamage(1);
+        Assert.Equal(startHp - 1, engine.Player.Health);
+        Assert.False(engine.Player.HasSpreadShot);
+    }
+
+    [Fact]
+    public void Tier3RelicPickup_UnleashesShockwaveKillingNearbyFoesAndCrates_OrGrantsUpgradeWhenQuiet()
+    {
+        var engine = new GameEngine("RELIC_SHOCKWAVE_TEST");
+        engine.SetTheme(1); // Forest
+        int ts = PhysicsConstants.TileSize;
+        for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
+        for (int i = 0; i < engine.Pickups.Length; i++) engine.Pickups[i].IsActive = false;
+
+        for (int c = 2; c <= 18; c++)
+        {
+            for (int r = 16; r < 24; r++) engine.Grid.SetTile(c, r, TileType.Empty);
+            engine.Grid.SetTile(c, 24, TileType.Solid);
+        }
+
+        engine.Player.Position = new Vector2f(8 * ts, 24 * ts - 24f);
+        engine.Player.IsGrounded = true;
+
+        // Place nearby monster (60px away), distant monster (240px away), and nearby crate (32px away)
+        engine.Monsters[0].Spawn(0, MonsterType.HeavyGuard, new Vector2f(8 * ts + 60f, 24 * ts - 26f), platformY: 24 * ts);
+        engine.Monsters[1].Spawn(1, MonsterType.PatrolDroid, new Vector2f(8 * ts + 240f, 24 * ts - 14f), platformY: 24 * ts);
+        engine.Grid.SetTile(10, 23, TileType.Crate);
+
+        // Grab Tier-3 Relic -> blasts nearby HeavyGuard & nearby Crate, spares distant PatrolDroid!
+        engine.Pickups[0].Spawn(PickupType.GoldCartridge, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 10));
+        engine.Update(0.016f);
+
+        Assert.True(engine.ShockwaveTimer > 0f, "Tier-3 Relic must trigger expanding shockwave ring FX.");
+        Assert.False(engine.Monsters[0].IsActive, "Nearby monster within 160px must be blasted by Relic shockwave.");
+        Assert.True(engine.Monsters[1].IsActive, "Distant monster beyond 160px should remain outside blast radius.");
+        Assert.Equal(TileType.Empty, engine.Grid.GetTile(10, 23));
+
+        // Render shockwave ring & HUD with armor pips + energy charge cleanly
+        engine.Player.ArmorPips = 2;
+        engine.Player.EnergyCharge = 5;
+        engine.Render();
+
+        // Grabbing a Tier-3 Relic in a quiet area (no nearby foes) grants a missing powerup upgrade!
+        engine.Monsters[1].IsActive = false;
+        engine.Player.HasSpreadShot = false;
+        engine.Pickups[0].Spawn(PickupType.GoldCartridge, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 10));
+        engine.Update(0.016f);
+
+        Assert.True(engine.Player.HasSpreadShot, "Relic collected with no enemies nearby must grant a missing powerup upgrade.");
+    }
+}

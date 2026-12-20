@@ -146,6 +146,21 @@ public static class GameRenderer
             return;
         }
 
+        // Subtle cyan deflector sparkle when 1-Hit Armor Pips are active
+        if (player.ArmorPips > 0 && !player.HasInvulnerabilityPowerup)
+        {
+            int cx = screenX + 7;
+            int cy = screenY + 11;
+            float angle = -player.AnimTimer * 4.5f;
+            int ox = (int)MathF.Round(MathF.Cos(angle) * 10.0f);
+            int oy = (int)MathF.Round(MathF.Sin(angle) * 9.0f);
+            fb.DrawSparkle(cx + ox, cy + oy, EgaColorIndex.BrightCyan);
+            if (player.ArmorPips >= 2)
+            {
+                fb.DrawSparkle(cx - ox, cy - oy, EgaColorIndex.BrightWhite);
+            }
+        }
+
         // Subtle orbiting magnetic pull glints when Item Magnet / Tractor Beam is active (zero-gravity themes)
         if (player.HasItemMagnet && assets.ZeroGravity)
         {
@@ -1001,27 +1016,42 @@ public static class GameRenderer
         fb.DrawText(6, 4, "SCORE:", EgaColorIndex.Yellow);
         fb.DrawInt(56, 4, player.Score, 6, EgaColorIndex.BrightWhite);
 
-        // HEALTH Display: 8 vertical bars
-        fb.FillRect(114, 2, 98, 12, EgaColorIndex.Black);
-        fb.DrawRect(114, 2, 98, 12, EgaColorIndex.DarkGray);
+        // HEALTH Display: 8 vertical bars + up to 2 Cyan 1-Hit Armor Pips + thin Charge progress bar along bottom edge
+        int hpBoxW = player.ArmorPips > 0 ? 105 : 98;
+        fb.FillRect(114, 2, hpBoxW, 12, EgaColorIndex.Black);
+        fb.DrawRect(114, 2, hpBoxW, 12, EgaColorIndex.DarkGray);
         fb.DrawText(117, 4, "HP:", EgaColorIndex.BrightRed);
         for (int i = 0; i < PlayerEntity.MaxHealth; i++)
         {
             int cellX = 142 + i * 8;
             if (i < player.Health)
             {
-                fb.FillRect(cellX, 4, 6, 8, EgaColorIndex.BrightGreen);
-                fb.DrawRect(cellX, 4, 6, 8, EgaColorIndex.Black);
+                fb.FillRect(cellX, 4, 6, 7, EgaColorIndex.BrightGreen);
+                fb.DrawRect(cellX, 4, 6, 7, EgaColorIndex.Black);
                 fb.DrawHLine(cellX + 1, 5, 4, EgaColorIndex.BrightWhite);
             }
             else
             {
-                fb.DrawRect(cellX, 4, 6, 8, EgaColorIndex.Red);
+                fb.DrawRect(cellX, 4, 6, 7, EgaColorIndex.Red);
             }
+        }
+        // 1-Hit Armor Deflector Pips (bright cyan mini-shield bars right next to HP)
+        for (int a = 0; a < player.ArmorPips; a++)
+        {
+            int ax = 207 + a * 5;
+            fb.FillRect(ax, 4, 4, 7, EgaColorIndex.BrightCyan);
+            fb.DrawRect(ax, 4, 4, 7, EgaColorIndex.Blue);
+            fb.SetPixel(ax + 1, 5, EgaColorIndex.BrightWhite);
+        }
+        // Subtle 1px Energy Charge progress strip along bottom of HP bar (10 steps -> +1 HP / 5s Shield!)
+        if (player.EnergyCharge > 0)
+        {
+            int fillW = Math.Clamp((player.EnergyCharge * 64) / PlayerEntity.EnergyChargeTarget, 2, 64);
+            fb.DrawHLine(142, 12, fillW, EgaColorIndex.Yellow);
         }
 
         // Active Powerup Badges (using theme's static badge sprites)
-        int badgeX = 218;
+        int badgeX = player.ArmorPips > 0 ? 222 : 218;
         if (player.HasRapidFire)
         {
             fb.DrawSprite(assets.RapidFireBadge, badgeX, 1);
@@ -1125,5 +1155,24 @@ public static class GameRenderer
         DrawKeySlot(kx, player.HasRedKeycard, EgaColorIndex.BrightRed, EgaColorIndex.Red);
         DrawKeySlot(kx + 12, player.HasGreenKeycard, EgaColorIndex.BrightGreen, EgaColorIndex.Green);
         DrawKeySlot(kx + 24, player.HasBlueKeycard, EgaColorIndex.BrightCyan, EgaColorIndex.Blue);
+    }
+
+    /// <summary>
+    /// Renders an expanding twin-ring retro EGA shockwave pulse when collecting a Tier-3 EMP / Nova Relic.
+    /// </summary>
+    public static void DrawShockwave(FrameBuffer fb, Camera2D camera, Vector2f origin, float timer, float duration)
+    {
+        if (timer <= 0f || duration <= 0f) return;
+        float progress = Math.Clamp(1.0f - (timer / duration), 0f, 1f);
+        int cx = camera.WorldToScreenX(origin.X);
+        int cy = camera.WorldToScreenY(origin.Y);
+        int outerR = Math.Max(4, (int)MathF.Round(progress * 155f));
+        int innerR = Math.Max(2, outerR - 10);
+
+        EgaColorIndex outerCol = progress < 0.4f ? EgaColorIndex.BrightWhite : (progress < 0.75f ? EgaColorIndex.Yellow : EgaColorIndex.BrightCyan);
+        EgaColorIndex innerCol = progress < 0.5f ? EgaColorIndex.Yellow : EgaColorIndex.BrightRed;
+
+        fb.DrawCircle(cx, cy, outerR, outerCol);
+        if (innerR > 4) fb.DrawCircle(cx, cy, innerR, innerCol);
     }
 }

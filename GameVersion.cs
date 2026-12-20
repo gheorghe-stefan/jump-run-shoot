@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.8.1";
-    public const string BuildTag = "Tighter 15x7 Duke Maze rooms (56-80 rooms/stage) packed with more platforms, monsters, and goodies";
+    public const string Version = "0.8.2";
+    public const string BuildTag = "Gameplay-meaningful themed pickups across all 6 themes: Charge-to-Heal cells, 1-Hit Armor shields, and EMP/Upgrade Shockwave relics";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

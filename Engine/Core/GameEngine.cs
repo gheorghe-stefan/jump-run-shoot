@@ -27,6 +27,9 @@ public sealed class GameEngine
     public MazeStageState? ActiveMaze { get; private set; }
     public bool IsMazeModeActive => ActiveMaze != null;
     public float StageClearTransitionTimer { get; private set; }
+    public float ShockwaveTimer { get; private set; }
+    public const float ShockwaveDuration = 0.45f;
+    public Vector2f ShockwaveOrigin { get; private set; }
     private float _lockedDoorNotifyCooldown;
     private readonly HashSet<int> _activeMazeMonsterIndices = new();
     private readonly HashSet<int> _activeMazePickupIndices = new();
@@ -361,6 +364,7 @@ public sealed class GameEngine
         _activeMazeMonsterIndices.Clear();
         _activeMazePickupIndices.Clear();
         StageClearTransitionTimer = 0f;
+        ShockwaveTimer = 0f;
         _lockedDoorNotifyCooldown = 0f;
 
         for (int i = 0; i < Projectiles.Length; i++) Projectiles[i].IsActive = false;
@@ -412,6 +416,7 @@ public sealed class GameEngine
         _activeMazeMonsterIndices.Clear();
         _activeMazePickupIndices.Clear();
         StageClearTransitionTimer = 0f;
+        ShockwaveTimer = 0f;
         _lockedDoorNotifyCooldown = 0f;
 
         for (int i = 0; i < Projectiles.Length; i++) Projectiles[i].IsActive = false;
@@ -1527,6 +1532,11 @@ public sealed class GameEngine
             _lockedDoorNotifyCooldown = MathF.Max(0f, _lockedDoorNotifyCooldown - dt);
         }
 
+        if (ShockwaveTimer > 0f)
+        {
+            ShockwaveTimer = MathF.Max(0f, ShockwaveTimer - dt);
+        }
+
         if (ActiveNotification.Timer > 0f)
         {
             ActiveNotification.Timer -= dt;
@@ -1560,6 +1570,11 @@ public sealed class GameEngine
         // 1. Update Player Locomotion & Physics (crouch enabled only in gravity modes when not flying)
         Player.Update(dt, IsDemoMode && AutoPilot.IsActive ? AutoPilot : Input, Grid, allowCrouch: !CurrentTheme.ZeroGravity && !Player.IsFlying);
         TryUnlockNearbySecurityDoors();
+        if (Player.LastHitAbsorbedByArmor)
+        {
+            Player.LastHitAbsorbedByArmor = false;
+            ShowNotification("ARMOR DEFLECTED HIT! POWERUPS SAVED", 1.8f, EgaColorIndex.BrightCyan);
+        }
         SyncThemeMetamorphosis(triggerTransitionAnimation: true);
         if (Player.PendingAudioEvents != AudioEvent.None)
         {
@@ -1812,6 +1827,11 @@ public sealed class GameEngine
                     {
                         Player.TakeDamage(Projectiles[i].Damage);
                         Projectiles[i].IsActive = false;
+                        if (Player.LastHitAbsorbedByArmor)
+                        {
+                            Player.LastHitAbsorbedByArmor = false;
+                            ShowNotification("ARMOR DEFLECTED HIT! POWERUPS SAVED", 1.8f, EgaColorIndex.BrightCyan);
+                        }
                         if (Player.Health <= 0)
                         {
                             EnterGameOver("BLASTED BY ENEMY FIRE!");
@@ -1847,6 +1867,11 @@ public sealed class GameEngine
             if (Monsters[i].BoundingBox.Overlaps(Player.BoundingBox) && Player.InvulnerabilityTimer <= 0 && !Player.HasInvulnerabilityPowerup)
             {
                 Player.TakeDamage(Monsters[i].TouchDamage);
+                if (Player.LastHitAbsorbedByArmor)
+                {
+                    Player.LastHitAbsorbedByArmor = false;
+                    ShowNotification("ARMOR DEFLECTED HIT! POWERUPS SAVED", 1.8f, EgaColorIndex.BrightCyan);
+                }
                 // Recoil knockback
                 Player.Velocity.X = (Player.Position.X < Monsters[i].Position.X) ? -130.0f : 130.0f;
                 Player.Velocity.Y = -140.0f;
@@ -1883,6 +1908,11 @@ public sealed class GameEngine
             if (ActiveBoss.TouchHitbox.Overlaps(Player.BoundingBox) && Player.InvulnerabilityTimer <= 0 && !Player.HasInvulnerabilityPowerup)
             {
                 Player.TakeDamage(2);
+                if (Player.LastHitAbsorbedByArmor)
+                {
+                    Player.LastHitAbsorbedByArmor = false;
+                    ShowNotification("ARMOR DEFLECTED BOSS HIT!", 1.8f, EgaColorIndex.BrightCyan);
+                }
                 float bossMidX = ActiveBoss.Position.X + ActiveBoss.Width * 0.5f;
                 Player.Velocity.X = (Player.Position.X < bossMidX) ? -170.0f : 140.0f;
                 Player.Velocity.Y = -120.0f;
@@ -1936,6 +1966,173 @@ public sealed class GameEngine
     private string GetMagnetNotification() => CurrentThemeIndex == 2
         ? "CURRENT MAGNET! PULLS NEARBY LOOT"
         : "TRACTOR BEAM! PULLS NEARBY LOOT";
+
+    private string GetChargeItemName() => CurrentThemeIndex switch
+    {
+        1 => "GOLDEN ACORN",
+        2 => "GLOWING PEARL",
+        3 => "PLASMA CELL",
+        4 => "ICE CRYSTAL",
+        5 => "NECTAR DROP",
+        _ => "ATOMIC CELL"
+    };
+
+    private string GetArmorItemName() => CurrentThemeIndex switch
+    {
+        1 => "OAK SHIELD",
+        2 => "NAUTILUS SHELL",
+        3 => "DEFLECTOR RING",
+        4 => "FROST CLOAK",
+        5 => "CARAPACE SHIELD",
+        _ => "KEVLAR ARMOR"
+    };
+
+    private string GetRelicItemName() => CurrentThemeIndex switch
+    {
+        1 => "SUNBURST RELIC",
+        2 => "SHOCKWAVE URCHIN",
+        3 => "NOVA BOMB",
+        4 => "AURORA STAR",
+        5 => "POLLEN NOVA",
+        _ => "EMP CORE"
+    };
+
+    private void AddEnergyCharge(int delta, string itemName)
+    {
+        Player.EnergyCharge += delta;
+        if (Player.EnergyCharge >= PlayerEntity.EnergyChargeTarget)
+        {
+            Player.EnergyCharge -= PlayerEntity.EnergyChargeTarget;
+            if (Player.Health < PlayerEntity.MaxHealth)
+            {
+                Player.Health = Math.Min(PlayerEntity.MaxHealth, Player.Health + 1);
+                ShowNotification($"{itemName} FULL! +1 HP RESTORED", 2.2f, EgaColorIndex.BrightGreen);
+            }
+            else
+            {
+                Player.InvulnerabilityPowerupTimer += 5.0f;
+                ShowNotification($"{itemName} OVERCHARGE! +5s SHIELD", 2.4f, EgaColorIndex.Yellow);
+            }
+        }
+        else
+        {
+            ShowNotification($"{itemName} ({Player.EnergyCharge}/{PlayerEntity.EnergyChargeTarget})", 1.3f, EgaColorIndex.BrightCyan);
+        }
+    }
+
+    private void TriggerRelicShockwave(Vector2f center)
+    {
+        ShockwaveOrigin = center;
+        ShockwaveTimer = ShockwaveDuration;
+
+        const float monsterBlastRadius = 160.0f;
+        const float bossBlastRadius = 220.0f;
+        const int crateBlastTileRadius = 6;
+        int ts = PhysicsConstants.TileSize;
+
+        // 1. Blast all nearby shootable crates
+        int centerCol = (int)MathF.Floor(center.X / ts);
+        int centerRow = (int)MathF.Floor(center.Y / ts);
+        for (int r = centerRow - crateBlastTileRadius; r <= centerRow + crateBlastTileRadius; r++)
+        {
+            for (int c = centerCol - crateBlastTileRadius; c <= centerCol + crateBlastTileRadius; c++)
+            {
+                if (Grid.GetTile(c, r) == TileType.Crate)
+                {
+                    float dx = (c * ts + 8f) - center.X;
+                    float dy = (r * ts + 8f) - center.Y;
+                    if (dx * dx + dy * dy <= 96f * 96f)
+                    {
+                        DestroyCrate(c, r);
+                    }
+                }
+            }
+        }
+
+        // 2. Wipe all regular monsters within 160px radius
+        int kills = 0;
+        for (int m = 0; m < Monsters.Length; m++)
+        {
+            if (!Monsters[m].IsActive) continue;
+            float mx = Monsters[m].Position.X + Monsters[m].Width * 0.5f;
+            float my = Monsters[m].Position.Y + Monsters[m].Height * 0.5f;
+            float dx = mx - center.X;
+            float dy = my - center.Y;
+            if (dx * dx + dy * dy <= monsterBlastRadius * monsterBlastRadius)
+            {
+                Monsters[m].IsActive = false;
+                OnMonsterKilled(Monsters[m]);
+                kills++;
+            }
+        }
+
+        // 3. Deal heavy shockwave damage to an active nearby Stage Boss
+        bool hitBoss = false;
+        if (ActiveBoss.IsActive)
+        {
+            float bx = ActiveBoss.Position.X + ActiveBoss.Width * 0.5f;
+            float by = ActiveBoss.Position.Y + ActiveBoss.Height * 0.5f;
+            float dx = bx - center.X;
+            float dy = by - center.Y;
+            if (dx * dx + dy * dy <= bossBlastRadius * bossBlastRadius)
+            {
+                hitBoss = true;
+                ActiveBoss.TakeDamage(8);
+                if (!ActiveBoss.IsActive)
+                {
+                    OnBossDefeated();
+                }
+            }
+        }
+
+        string relicName = GetRelicItemName();
+        if (kills > 0 || hitBoss)
+        {
+            TriggerAudio(AudioEvent.MonsterDie);
+            string detail = hitBoss
+                ? (kills > 0 ? $"BOSS -8 HP & {kills} FOES!" : "BOSS HIT -8 HP!")
+                : $"{kills} FOES BLASTED!";
+            ShowNotification($"{relicName}! {detail}", 2.4f, EgaColorIndex.Yellow);
+            return;
+        }
+
+        // 4. Quiet vault fallback: grant a missing powerup upgrade so a rare relic is NEVER wasted!
+        if (!Player.HasSpreadShot)
+        {
+            Player.HasSpreadShot = true;
+            ShowNotification($"{relicName}: SPREAD SHOT!", 2.5f, EgaColorIndex.Yellow);
+        }
+        else if (!Player.HasPiercingPlasma)
+        {
+            Player.HasPiercingPlasma = true;
+            ShowNotification($"{relicName}: 2X PIERCING!", 2.5f, EgaColorIndex.BrightCyan);
+        }
+        else if (!Player.HasRapidFire)
+        {
+            Player.HasRapidFire = true;
+            ShowNotification($"{relicName}: RAPID FIRE!", 2.5f, EgaColorIndex.BrightRed);
+        }
+        else if (!CurrentTheme.ZeroGravity && !Player.HasHighJumpBoots)
+        {
+            Player.HasHighJumpBoots = true;
+            ShowNotification($"{relicName}: HIGH JUMP BOOTS!", 2.5f, EgaColorIndex.BrightCyan);
+        }
+        else if (CurrentTheme.ZeroGravity && !Player.HasItemMagnet)
+        {
+            Player.HasItemMagnet = true;
+            ShowNotification($"{relicName}: {GetMagnetNotification()}", 2.5f, EgaColorIndex.BrightCyan);
+        }
+        else if (Player.ArmorPips < PlayerEntity.MaxArmorPips)
+        {
+            Player.ArmorPips++;
+            ShowNotification($"{relicName}: +1 ARMOR PIP!", 2.2f, EgaColorIndex.BrightCyan);
+        }
+        else
+        {
+            Player.InvulnerabilityPowerupTimer += 5.0f;
+            ShowNotification($"{relicName}: +5s SHIELD SURGE!", 2.4f, EgaColorIndex.Yellow);
+        }
+    }
 
     private void CheckAndTriggerStageBoss()
     {
@@ -2090,15 +2287,23 @@ public sealed class GameEngine
                 {
                     case PickupType.BlueGem:
                         Player.Score += 100;
-                        ShowNotification("BLUE GEM +100 PTS", 1.5f, EgaColorIndex.BrightCyan);
+                        AddEnergyCharge(1, GetChargeItemName());
                         break;
                     case PickupType.RedRuby:
                         Player.Score += 250;
-                        ShowNotification("RED RUBY +250 PTS", 1.5f, EgaColorIndex.BrightRed);
+                        if (Player.ArmorPips < PlayerEntity.MaxArmorPips)
+                        {
+                            Player.ArmorPips++;
+                            ShowNotification($"{GetArmorItemName()}! ARMOR {Player.ArmorPips}/{PlayerEntity.MaxArmorPips}", 2.2f, EgaColorIndex.BrightCyan);
+                        }
+                        else
+                        {
+                            AddEnergyCharge(2, GetArmorItemName());
+                        }
                         break;
                     case PickupType.GoldCartridge:
                         Player.Score += 500;
-                        ShowNotification("GOLD CARTRIDGE +500 PTS", 2.0f, EgaColorIndex.Yellow);
+                        TriggerRelicShockwave(new Vector2f(playerCx, playerCy));
                         break;
                     case PickupType.MedKit:
                         Player.Health = Math.Min(PlayerEntity.MaxHealth, Player.Health + 1);
@@ -2283,7 +2488,7 @@ public sealed class GameEngine
         int playerSy = Camera.WorldToScreenY(Player.Position.Y);
         CurrentTheme.DrawPlayer(FrameBuffer, Player, playerSx, playerSy);
 
-        // 6. Projectiles
+        // 6. Projectiles & Expanding Shockwave Ring FX
         for (int i = 0; i < Projectiles.Length; i++)
         {
             if (Projectiles[i].IsActive)
@@ -2292,6 +2497,10 @@ public sealed class GameEngine
                 int sy = Camera.WorldToScreenY(Projectiles[i].Position.Y);
                 CurrentTheme.DrawProjectile(FrameBuffer, in Projectiles[i], sx, sy);
             }
+        }
+        if (ShockwaveTimer > 0f)
+        {
+            GameRenderer.DrawShockwave(FrameBuffer, Camera, ShockwaveOrigin, ShockwaveTimer, ShockwaveDuration);
         }
 
         // 7. Top HUD (minimize invincibility counter to right side whenever a notification banner is active)
