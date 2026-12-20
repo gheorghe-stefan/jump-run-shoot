@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.7.46";
-    public const string BuildTag = "Restore cohesive 2-cell-wide Nature caterpillar sprites across idle, walk, jump, crouch, shoot, and stair climb";
+    public const string Version = "0.8.0";
+    public const string BuildTag = "Duke Mode Procedural Multi-Floor Tech-Fortress Maze Stages with 3-Color Keycards, Shootable Crate Doors & Boss Hangars";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

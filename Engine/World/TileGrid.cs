@@ -8,11 +8,35 @@ public sealed class TileGrid : ITileMap
     private readonly Dictionary<int, TileChunk> _chunks = new();
     private readonly WorldGenerator _generator;
 
+    // Optional finite 2D multi-floor fortress grid (used by Maze Stage themes like Duke)
+    private TileType[]? _mazeTiles;
+    public bool IsFiniteMaze => _mazeTiles != null;
+    public int WidthTiles { get; private set; }
+    public int HeightTiles => _mazeTiles != null ? _mazeHeight : TileChunk.ChunkHeight;
+    public int FloorRow => _mazeTiles != null ? _mazeHeight - 1 : TileChunk.FloorRow;
+    private int _mazeHeight;
+
     public WorldGenerator Generator => _generator;
 
     public TileGrid(WorldGenerator generator)
     {
         _generator = generator;
+    }
+
+    public void LoadFiniteGrid(int widthTiles, int heightTiles, TileType[] tiles)
+    {
+        _chunks.Clear();
+        WidthTiles = widthTiles;
+        _mazeHeight = heightTiles;
+        _mazeTiles = tiles;
+    }
+
+    public void ClearFiniteGrid()
+    {
+        _mazeTiles = null;
+        WidthTiles = 0;
+        _mazeHeight = 0;
+        _chunks.Clear();
     }
 
     public void Reset()
@@ -33,6 +57,7 @@ public sealed class TileGrid : ITileMap
 
     public void CullDistantChunks(int currentChunk, int radius = 6)
     {
+        if (_mazeTiles != null) return;
         int minKeep = Math.Max(0, currentChunk - radius);
         int maxKeep = currentChunk + radius;
 
@@ -56,6 +81,15 @@ public sealed class TileGrid : ITileMap
 
     public TileType GetTile(int col, int row)
     {
+        if (_mazeTiles != null)
+        {
+            if (col < 0 || col >= WidthTiles || row < 0 || row >= _mazeHeight)
+            {
+                return TileType.Border;
+            }
+            return _mazeTiles[row * WidthTiles + col];
+        }
+
         if (row < 0 || row >= TileChunk.ChunkHeight || col < 0) return TileType.Border;
 
         int chunkIndex = MathDiv(col, TileChunk.ChunkWidth);
@@ -67,6 +101,13 @@ public sealed class TileGrid : ITileMap
 
     public void SetTile(int col, int row, TileType type)
     {
+        if (_mazeTiles != null)
+        {
+            if (col < 0 || col >= WidthTiles || row < 0 || row >= _mazeHeight) return;
+            _mazeTiles[row * WidthTiles + col] = type;
+            return;
+        }
+
         if (row < 0 || row >= TileChunk.ChunkHeight) return;
 
         int chunkIndex = MathDiv(col, TileChunk.ChunkWidth);

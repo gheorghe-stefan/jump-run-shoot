@@ -16,11 +16,15 @@ public static class AabbCollisionResolver
 {
     private const float Epsilon = 0.001f;
 
-    public static bool IsSolid(TileType type) => type is TileType.Solid or TileType.Border or TileType.Crate;
+    public static bool IsSolid(TileType type) =>
+        type is TileType.Solid or TileType.Border or TileType.Crate or TileType.DoorRed or TileType.DoorGreen or TileType.DoorBlue;
+
+    public static bool IsLockedDoor(TileType type) =>
+        type is TileType.DoorRed or TileType.DoorGreen or TileType.DoorBlue;
 
     private static bool HasAdjacentHazard(ITileMap grid, int col, int row)
     {
-        if (row < 0 || row >= TileChunk.ChunkHeight) return false;
+        if (row < 0 || row >= grid.HeightTiles) return false;
         return grid.GetTile(col - 1, row) == TileType.Hazard ||
                grid.GetTile(col + 1, row) == TileType.Hazard;
     }
@@ -49,8 +53,9 @@ public static class AabbCollisionResolver
         float dt,
         bool dropThroughOneWay = false,
         bool noClip = false,
-        int floorRow = TileChunk.FloorRow)
+        int floorRow = -1)
     {
+        if (floorRow < 0) floorRow = grid.FloorRow;
         var result = new CollisionResult();
         int tileSize = PhysicsConstants.TileSize;
 
@@ -128,8 +133,8 @@ public static class AabbCollisionResolver
 
             for (int r = startRow; r <= checkRow; r++)
             {
-                // Falling past the bottom of the world (row >= ChunkHeight) is the abyss, not a walkable surface.
-                if (r >= TileChunk.ChunkHeight)
+                // Falling past the bottom of the world (row >= HeightTiles) is the abyss, not a walkable surface.
+                if (r >= grid.HeightTiles)
                 {
                     continue;
                 }

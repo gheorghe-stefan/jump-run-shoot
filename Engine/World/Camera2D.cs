@@ -61,6 +61,14 @@ public sealed class Camera2D
         }
     }
 
+    public void ClampToWorldBounds(float worldWidthPx, float worldHeightPx)
+    {
+        float maxX = MathF.Max(0f, worldWidthPx - ViewportWidth);
+        float maxY = MathF.Max(0f, worldHeightPx - ViewportHeight);
+        X = Math.Clamp(X, 0f, maxX);
+        Y = Math.Clamp(Y, 0f, maxY);
+    }
+
     /// <summary>
     /// Smoothly elevates the camera inside a Boss Arena so the flat floor sits cleanly above
     /// the bottom Boss HP bar (screenY ~ 180), showing the entire screen-tall boss head-to-toe.

@@ -44,7 +44,9 @@ public class SpawnAndCheatsTests
     public void Spawn_VariesElevationAndPositionAcrossDifferentSeeds()
     {
         var e1 = new GameEngine("ALPHA");
+        e1.SetTheme(1); // Horizontal WorldGenerator random spawn elevation
         var e2 = new GameEngine("OMEGA");
+        e2.SetTheme(1);
 
         // Different seeds should produce distinct starting locations
         Assert.False(e1.Player.Position.X == e2.Player.Position.X && e1.Player.Position.Y == e2.Player.Position.Y,
@@ -217,6 +219,7 @@ public class SpawnAndCheatsTests
         for (int seed = 1; seed <= 5; seed++)
         {
             var engine = new GameEngine($"SEED_{seed}");
+            engine.SetTheme(1); // Horizontal chunk spawn check (Maze spawn check covered in MazeFortressTests)
             for (int m = 0; m < engine.Monsters.Length; m++)
             {
                 if (!engine.Monsters[m].IsActive) continue;
@@ -479,6 +482,7 @@ public class SpawnAndCheatsTests
     public void DistanceProgression_AwardsScoreAdvancingRight_AndScalesWithDistance()
     {
         var engine = new GameEngine("DISTANCE_SCORE_TEST");
+        engine.SetTheme(1); // Horizontal streaming distance scoring
         engine.Player.Score = 0;
 
         // Advance 10 tiles to the right
@@ -506,6 +510,7 @@ public class SpawnAndCheatsTests
     public void MonsterSpawning_ScalesUpInDeeperChunks()
     {
         var engine = new GameEngine("MONSTER_SCALING_TEST");
+        engine.SetTheme(1); // Infinite horizontal chunk streaming mode
 
         // Clear active monsters to test chunk populations in isolation
         for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
@@ -543,6 +548,7 @@ public class SpawnAndCheatsTests
     public void TravelingFarToTheRight_ContinuouslyStreamsMonstersWithoutRunningOutOfSlots()
     {
         var engine = new GameEngine("ENDLESS_MONSTER_TEST");
+        engine.SetTheme(1); // Infinite horizontal streaming mode
         engine.CheatsEnabled = true;
 
         // Player travels sequentially through many chunks to the right (up to chunk 30)
@@ -570,6 +576,7 @@ public class SpawnAndCheatsTests
     public void TravelingDirectlyToChunk100_RecyclesPoolAndStreamsMonstersAndPickups()
     {
         var engine = new GameEngine("CHUNK100_TEST");
+        engine.SetTheme(1); // Infinite horizontal streaming mode
         engine.CheatsEnabled = true;
 
         int chunkSizePx = TileChunk.ChunkWidth * PhysicsConstants.TileSize;
@@ -618,6 +625,7 @@ public class SpawnAndCheatsTests
     public void SlidingWindow_CullsTileChunksPickupsAndProjectiles_Bidirectionally()
     {
         var engine = new GameEngine("SLIDING_WINDOW_ALL_OBJECTS");
+        engine.SetTheme(1); // Infinite horizontal streaming mode
         int chunkSizePx = TileChunk.ChunkWidth * PhysicsConstants.TileSize;
 
         // 1. Fire a projectile at chunk 0
@@ -682,6 +690,7 @@ public class SpawnAndCheatsTests
     public void TurningOffFlyMode_WithNoClipOn_LandsAndStaysOnFloor()
     {
         var engine = new GameEngine("FLY_OFF_NOCLIP_TEST");
+        engine.SetTheme(1); // Horizontal mode with TileChunk.FloorRow ground
         engine.CheatsEnabled = true;
 
         // Ensure floor at player column and clear random spawns/hazards so landing test is isolated
@@ -784,6 +793,7 @@ public class SpawnAndCheatsTests
     public void Cheats_NoClip_FallingIntoAbyss_TriggersAbyssGameOver()
     {
         var engine = new GameEngine("ABYSS_NOCLIP_TEST");
+        engine.SetTheme(1); // Horizontal world with abyss below ChunkHeight
         engine.CheatsEnabled = true;
 
         // Turn ON NoClip (Fly remains OFF)

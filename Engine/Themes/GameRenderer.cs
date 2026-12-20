@@ -49,6 +49,71 @@ public static class GameRenderer
         }
     }
 
+    private static readonly EgaSprite DoorRedSprite = BakeSecurityDoor(EgaColorIndex.BrightRed, EgaColorIndex.Red);
+    private static readonly EgaSprite DoorGreenSprite = BakeSecurityDoor(EgaColorIndex.BrightGreen, EgaColorIndex.Green);
+    private static readonly EgaSprite DoorBlueSprite = BakeSecurityDoor(EgaColorIndex.BrightCyan, EgaColorIndex.Blue);
+
+    private static readonly EgaSprite[] KeycardRedSprites = BakeKeycardFrames(EgaColorIndex.BrightRed, EgaColorIndex.Red);
+    private static readonly EgaSprite[] KeycardGreenSprites = BakeKeycardFrames(EgaColorIndex.BrightGreen, EgaColorIndex.Green);
+    private static readonly EgaSprite[] KeycardBlueSprites = BakeKeycardFrames(EgaColorIndex.BrightCyan, EgaColorIndex.BrightBlue);
+
+    private static EgaSprite BakeSecurityDoor(EgaColorIndex bright, EgaColorIndex dark) =>
+        EgaSprite.Bake(16, 16, b =>
+        {
+            // Heavy armored tech-base blast door with colored laser lock strip & rivets
+            b.FillRect(0, 0, 16, 16, EgaColorIndex.DarkGray);
+            b.DrawRect(0, 0, 16, 16, EgaColorIndex.Black);
+            // Left & right steel frame pillars
+            b.FillRect(1, 1, 3, 14, EgaColorIndex.LightGray);
+            b.FillRect(12, 1, 3, 14, EgaColorIndex.LightGray);
+            b.DrawVLine(1, 1, 14, EgaColorIndex.BrightWhite);
+            b.DrawVLine(4, 1, 14, EgaColorIndex.Black);
+            b.DrawVLine(11, 1, 14, EgaColorIndex.Black);
+            // Corner rivets
+            b.SetPixel(2, 2, EgaColorIndex.DarkGray);
+            b.SetPixel(2, 13, EgaColorIndex.DarkGray);
+            b.SetPixel(13, 2, EgaColorIndex.DarkGray);
+            b.SetPixel(13, 13, EgaColorIndex.DarkGray);
+            // Colored security energy core in center
+            b.FillRect(5, 1, 6, 14, dark);
+            b.FillRect(6, 2, 4, 12, bright);
+            b.DrawHLine(5, 4, 6, EgaColorIndex.Black);
+            b.DrawHLine(5, 11, 6, EgaColorIndex.Black);
+            // Illuminated lock emblem in middle
+            b.FillRect(6, 6, 4, 4, EgaColorIndex.Black);
+            b.FillRect(7, 7, 2, 2, EgaColorIndex.BrightWhite);
+        });
+
+    private static EgaSprite[] BakeKeycardFrames(EgaColorIndex bright, EgaColorIndex dark) => new[]
+    {
+        BakeKeycard(bright, dark, pulse: false),
+        BakeKeycard(bright, dark, pulse: true)
+    };
+
+    private static EgaSprite BakeKeycard(EgaColorIndex bright, EgaColorIndex dark, bool pulse) =>
+        EgaSprite.Bake(14, 14, b =>
+        {
+            // Crisp 12x9 retro EGA access keycard with gold smart-chip & magnetic stripe
+            b.FillRect(1, 3, 12, 9, dark);
+            b.FillRect(2, 4, 10, 7, bright);
+            b.DrawRect(1, 3, 12, 9, EgaColorIndex.Black);
+            // Magnetic stripe along top
+            b.FillRect(2, 4, 10, 2, EgaColorIndex.Black);
+            // Metallic smart-chip on left
+            b.FillRect(3, 7, 3, 3, EgaColorIndex.Yellow);
+            b.SetPixel(3, 7, EgaColorIndex.BrightWhite);
+            // Security barcode lines on right
+            b.DrawHLine(7, 7, 4, EgaColorIndex.BrightWhite);
+            b.DrawHLine(7, 9, 3, dark);
+            // Pulsing sparkle glint
+            if (pulse)
+            {
+                b.SetPixel(11, 2, EgaColorIndex.BrightWhite);
+                b.SetPixel(12, 3, EgaColorIndex.Yellow);
+                b.SetPixel(2, 10, EgaColorIndex.BrightWhite);
+            }
+        });
+
     public static void DrawTile(FrameBuffer fb, ThemeAssetPack assets, TileType type, int screenX, int screenY, int col, int row)
     {
         if (screenX <= -16 || screenX >= 320 || screenY <= -16 || screenY >= 200) return;
@@ -61,6 +126,9 @@ public static class GameRenderer
             TileType.Border => assets.BorderTile,
             TileType.Ladder => assets.LadderTile,
             TileType.Crate => assets.CrateTile,
+            TileType.DoorRed => DoorRedSprite,
+            TileType.DoorGreen => DoorGreenSprite,
+            TileType.DoorBlue => DoorBlueSprite,
             _ => null
         };
 
@@ -884,6 +952,9 @@ public static class GameRenderer
             PickupType.Invulnerability => assets.InvulnerabilityBadge,
             PickupType.PiercingPlasma => assets.PiercingPlasmaBadge ?? assets.SpeedDashBadge,
             PickupType.SpreadShot => assets.SpreadShotBadge ?? assets.RapidFireBadge,
+            PickupType.KeycardRed => KeycardRedSprites[glintFrame],
+            PickupType.KeycardGreen => KeycardGreenSprites[glintFrame],
+            PickupType.KeycardBlue => KeycardBlueSprites[glintFrame],
             _ => assets.BlueGem[0]
         };
 
@@ -1018,5 +1089,41 @@ public static class GameRenderer
                 : (pulse ? EgaColorIndex.Yellow : EgaColorIndex.BrightWhite);
             fb.DrawText(counterX + 17, counterY + 3, shieldText, textCol);
         }
+    }
+
+    /// <summary>
+    /// Compact retro EGA stage & 3-keycard HUD strip (top-left below status console) shown in Maze Mode.
+    /// Zero minimap — just clean Stage # and Red/Green/Blue keycard indicators.
+    /// </summary>
+    public static void DrawMazeStageHud(FrameBuffer fb, PlayerEntity player, int stageNumber, bool hasActiveNotification)
+    {
+        int hudY = hasActiveNotification ? 36 : 19;
+        string stgText = $"S{Math.Max(1, stageNumber)}";
+        int boxW = stgText.Length * 8 + 44;
+        fb.DrawBeveledBox(4, hudY, boxW, 13, EgaColorIndex.Black, EgaColorIndex.LightGray, EgaColorIndex.DarkGray);
+        fb.DrawText(7, hudY + 3, stgText, EgaColorIndex.Yellow);
+
+        int kx = 7 + stgText.Length * 8 + 3;
+        void DrawKeySlot(int x, bool owned, EgaColorIndex bright, EgaColorIndex dark)
+        {
+            if (owned)
+            {
+                fb.FillRect(x, hudY + 2, 10, 8, bright);
+                fb.DrawRect(x, hudY + 2, 10, 8, EgaColorIndex.Black);
+                fb.DrawHLine(x + 1, hudY + 3, 8, EgaColorIndex.Black);
+                fb.FillRect(x + 2, hudY + 5, 2, 2, EgaColorIndex.Yellow);
+                fb.DrawHLine(x + 5, hudY + 6, 3, EgaColorIndex.BrightWhite);
+            }
+            else
+            {
+                fb.FillRect(x, hudY + 2, 10, 8, EgaColorIndex.Black);
+                fb.DrawRect(x, hudY + 2, 10, 8, dark);
+                fb.SetPixel(x + 2, hudY + 5, EgaColorIndex.DarkGray);
+            }
+        }
+
+        DrawKeySlot(kx, player.HasRedKeycard, EgaColorIndex.BrightRed, EgaColorIndex.Red);
+        DrawKeySlot(kx + 12, player.HasGreenKeycard, EgaColorIndex.BrightGreen, EgaColorIndex.Green);
+        DrawKeySlot(kx + 24, player.HasBlueKeycard, EgaColorIndex.BrightCyan, EgaColorIndex.Blue);
     }
 }

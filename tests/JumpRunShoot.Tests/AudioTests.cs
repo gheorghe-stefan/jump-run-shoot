@@ -179,7 +179,7 @@ public class AudioTests
         engine.ConsumeAudioFlags();
 
         // Simulate falling into the abyss
-        engine.Player.Position.Y = TileChunk.ChunkHeight * PhysicsConstants.TileSize + 100f;
+        engine.Player.Position.Y = engine.Grid.HeightTiles * PhysicsConstants.TileSize + 100f;
         engine.Update(0.016f);
 
         Assert.True(engine.IsGameOver);

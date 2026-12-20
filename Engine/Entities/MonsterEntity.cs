@@ -33,6 +33,7 @@ public sealed class MonsterEntity
     public int TouchDamage;
     public bool IsAlerted;
     public float TurnCooldown;
+    public int MazeSpawnIndex = -1;
 
     public AABB BoundingBox => new(Position.X, Position.Y, Width, Height);
 
@@ -65,11 +66,12 @@ public sealed class MonsterEntity
     /// </summary>
     public static int CalculateScoreReward(int maxHealth) => 50 * maxHealth * maxHealth;
 
-    public void Spawn(int id, MonsterType type, Vector2f pos, float platformY = 0)
+    public void Spawn(int id, MonsterType type, Vector2f pos, float platformY = 0, int mazeSpawnIndex = -1)
     {
         Id = id;
         Type = type;
         PlatformY = platformY;
+        MazeSpawnIndex = mazeSpawnIndex;
         IsActive = true;
         IsAlerted = false;
         TurnCooldown = 0.0f;
@@ -174,7 +176,7 @@ public sealed class MonsterEntity
                 bool hitWall = false;
                 for (int r = topRow; r <= bottomRow; r++)
                 {
-                    if (grid.GetTile(checkCol, r) is TileType.Solid or TileType.Border or TileType.Crate)
+                    if (AabbCollisionResolver.IsSolid(grid.GetTile(checkCol, r)))
                     {
                         hitWall = true;
                         break;
@@ -323,7 +325,7 @@ public sealed class MonsterEntity
                 bool wallAhead = false;
                 for (int r = topCheckRow; r <= bottomCheckRow; r++)
                 {
-                    if (grid.GetTile(checkCol, r) is TileType.Solid or TileType.Border or TileType.Crate)
+                    if (AabbCollisionResolver.IsSolid(grid.GetTile(checkCol, r)))
                     {
                         wallAhead = true;
                         break;
@@ -372,7 +374,7 @@ public sealed class MonsterEntity
                 int bodyMaxCol = (int)MathF.Floor((Position.X + Width - 0.5f) / ts);
 
                 float minSafeY = ts;
-                float maxSafeY = (TileChunk.ChunkHeight - 2) * ts;
+                float maxSafeY = (grid.HeightTiles - 2) * ts;
                 int feetRow = (int)MathF.Floor((nextY + Height + 1.0f) / ts);
                 int headRow = (int)MathF.Floor((nextY - 1.0f) / ts);
                 for (int c = bodyMinCol; c <= bodyMaxCol; c++)
@@ -490,7 +492,7 @@ public sealed class MonsterEntity
             {
                 for (int r = minRow; r <= maxRow; r++)
                 {
-                    if (grid.GetTile(c, r) is TileType.Solid or TileType.Border or TileType.Crate)
+                    if (AabbCollisionResolver.IsSolid(grid.GetTile(c, r)))
                     {
                         blockingCol = c;
                         return true;
@@ -504,7 +506,7 @@ public sealed class MonsterEntity
             {
                 for (int r = minRow; r <= maxRow; r++)
                 {
-                    if (grid.GetTile(c, r) is TileType.Solid or TileType.Border or TileType.Crate)
+                    if (AabbCollisionResolver.IsSolid(grid.GetTile(c, r)))
                     {
                         blockingCol = c;
                         return true;

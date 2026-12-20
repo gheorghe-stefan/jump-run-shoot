@@ -60,6 +60,9 @@ public sealed class PlayerEntity
     public bool HasItemMagnet = false;
     public bool HasPiercingPlasma = false;
     public bool HasSpreadShot = false;
+    public bool HasRedKeycard = false;
+    public bool HasGreenKeycard = false;
+    public bool HasBlueKeycard = false;
     public float ShootCooldown = 0.0f;
     public bool PendingShoot = false;
     public bool IsClimbing = false;
@@ -122,6 +125,7 @@ public sealed class PlayerEntity
         HasItemMagnet = false;
         HasPiercingPlasma = false;
         HasSpreadShot = false;
+        ClearKeycards();
         ShootCooldown = 0.0f;
         PendingShoot = false;
         IsClimbing = false;
@@ -129,6 +133,21 @@ public sealed class PlayerEntity
         StepTimer = 0.0f;
         PendingAudioEvents = AudioEvent.None;
     }
+
+    public void ClearKeycards()
+    {
+        HasRedKeycard = false;
+        HasGreenKeycard = false;
+        HasBlueKeycard = false;
+    }
+
+    public bool HasKeycardForDoor(TileType doorTile) => doorTile switch
+    {
+        TileType.DoorRed => HasRedKeycard,
+        TileType.DoorGreen => HasGreenKeycard,
+        TileType.DoorBlue => HasBlueKeycard,
+        _ => true
+    };
 
     public bool TryConsumeShoot(out Vector2f spawnPos, out Vector2f vel)
     {

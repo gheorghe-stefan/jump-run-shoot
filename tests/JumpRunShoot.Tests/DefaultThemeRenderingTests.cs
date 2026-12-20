@@ -437,6 +437,7 @@ public class DefaultThemeRenderingTests
     public void GameEngine_CycleAndSetTheme_SwapsVisualsWithoutAlteringGameplayState()
     {
         var engine = new GameEngine("THEME_TEST");
+        engine.SetTheme(1); // Start on horizontal theme (Forest) to verify horizontal theme swap keeps exact X & Score
         float initialPlayerX = engine.Player.Position.X;
         int initialScore = engine.Player.Score;
         string firstTheme = engine.CurrentTheme.Name;
@@ -444,19 +445,19 @@ public class DefaultThemeRenderingTests
         engine.CycleTheme();
         string secondTheme = engine.CurrentTheme.Name;
         Assert.NotEqual(firstTheme, secondTheme);
-        Assert.Equal("Forest & Creatures", secondTheme);
-
-        engine.SetTheme(0);
-        Assert.Equal(firstTheme, engine.CurrentTheme.Name);
-        Assert.Equal(0, engine.CurrentThemeIndex);
+        Assert.Equal("Underwater", secondTheme);
 
         engine.SetTheme(1);
-        Assert.Equal("Forest & Creatures", engine.CurrentTheme.Name);
+        Assert.Equal(firstTheme, engine.CurrentTheme.Name);
         Assert.Equal(1, engine.CurrentThemeIndex);
+
+        engine.SetTheme(4);
+        Assert.Equal("Polar Adventure", engine.CurrentTheme.Name);
+        Assert.Equal(4, engine.CurrentThemeIndex);
 
         // Out-of-range index should be ignored safely
         engine.SetTheme(999);
-        Assert.Equal(1, engine.CurrentThemeIndex);
+        Assert.Equal(4, engine.CurrentThemeIndex);
 
         // Rendering with new theme succeeds and preserves exact player/monster physics state
         engine.Render();

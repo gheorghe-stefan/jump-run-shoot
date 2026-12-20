@@ -201,8 +201,7 @@ public class BossAndPolishV0737Tests
     }
 
     [Theory]
-    [InlineData(0)] // Duke (Mecha-Robot)
-    [InlineData(1)] // Forest (Emerald Dragon)
+    [InlineData(1)] // Forest (Emerald Dragon — horizontal Boss Arena; Duke Maze Boss tested in MazeFortressTests)
     [InlineData(2)] // Underwater (Abyss Leviathan Whale)
     [InlineData(3)] // Space (Dreadnought)
     public void BossEncounter_TriggersPromptSfx_BlocksRightAllowsRetreat_FiresMultiDirectional_AdvancesStage(int themeIndex)

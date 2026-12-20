@@ -8,5 +8,8 @@ public enum TileType : byte
     Hazard = 3,
     Border = 4,
     Ladder = 5,
-    Crate = 6
+    Crate = 6,
+    DoorRed = 7,
+    DoorGreen = 8,
+    DoorBlue = 9
 }

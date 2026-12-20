@@ -329,6 +329,7 @@ public class CombatAndPickupsTests
     public void ZeroGravity_NeverSpawnsOrRetainsHighJumpBoots_ReplacedCompletelyByItemMagnet()
     {
         var engine = new GameEngine("ZERO_GRAV_BOOT_TEST");
+        engine.SetTheme(1); // Start on horizontal gravity theme (Forest) so switching to Ocean keeps pickups in place
         engine.Player.HasHighJumpBoots = true;
         engine.Player.HasPiercingPlasma = true;
         engine.Pickups[0].Spawn(PickupType.HighJumpBoots, new Vector2f(200, 100));
@@ -476,6 +477,7 @@ public class CombatAndPickupsTests
     public void InvulnerabilityPowerup_FallingIntoAbyss_BouncesSafelyInsteadOfDying()
     {
         var engine = new GameEngine("INVULN_ABYSS_TEST");
+        engine.SetTheme(1); // Horizontal world with abyss below ChunkHeight
         engine.Player.InvulnerabilityPowerupTimer = 5.0f;
         engine.Player.Position = new Vector2f(100, TileChunk.ChunkHeight * PhysicsConstants.TileSize + 10);
 

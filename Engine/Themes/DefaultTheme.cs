@@ -13,6 +13,7 @@ public sealed class DefaultTheme : SpriteThemeBase
 
     public override ThemeAssetPack Assets => StaticAssets;
     public override string BgmTrack => "audio/bgm_duke.wav";
+    public override bool UsesMazeStages => true;
 
     public static ThemeAssetPack BakeProceduralAssets()
     {

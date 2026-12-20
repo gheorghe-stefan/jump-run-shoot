@@ -68,6 +68,7 @@ public class MonsterDeathAndScoringTests
     public void DistanceScoring_IsSmallComparedToMonsterKills()
     {
         var engine = new GameEngine("DISTANCE_VS_COMBAT_TEST");
+        engine.SetTheme(1); // Horizontal distance-scoring mode (Forest)
         engine.Player.Score = 0;
         float startX = engine.Player.Position.X;
 

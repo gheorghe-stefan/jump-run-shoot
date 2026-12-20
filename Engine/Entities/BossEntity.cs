@@ -139,6 +139,61 @@ public sealed class BossEntity
         Velocity = new Vector2f(-20.0f, 0f);
     }
 
+    /// <summary>
+    /// Spawns a Stage Boss inside a bounded 2x2 Maze Boss Hangar chamber.
+    /// </summary>
+    public void SpawnInMazeChamber(
+        int stage,
+        float chamberLeftX,
+        float chamberRightX,
+        float floorY,
+        float spriteWidth,
+        float spriteHeight,
+        bool isFloating,
+        float muzzleOffsetX = 14.0f,
+        float muzzleOffsetY = 76.0f,
+        bool spawnOnRightSide = true)
+    {
+        IsActive = true;
+        Stage = Math.Max(1, stage);
+        ArenaStartChunk = -1;
+        ArenaLeftX = chamberLeftX;
+        ArenaRightX = chamberRightX;
+        MaxCameraX = MathF.Max(chamberLeftX, chamberRightX - 320.0f);
+        RightBarrierX = chamberRightX - 4.0f;
+        FloorY = floorY;
+
+        Width = spriteWidth;
+        Height = spriteHeight;
+        MuzzleOffsetX = muzzleOffsetX;
+        MuzzleOffsetY = muzzleOffsetY;
+        IsFloating = isFloating;
+        Facing = spawnOnRightSide ? Direction.Left : Direction.Right;
+
+        MaxHealth = CalculateMaxHealth(Stage);
+        Health = MaxHealth;
+        AnimTimer = 0f;
+        HitFlashTimer = 0f;
+        ShootCooldown = 1.4f;
+        TelegraphTimer = 0f;
+        AttackAnimTimer = 0f;
+        VolleyCounter = 0;
+        IsEngagedOnScreen = true;
+
+        float startX = spawnOnRightSide
+            ? MathF.Max(chamberLeftX + 12.0f, chamberRightX - Width - 20.0f)
+            : chamberLeftX + 20.0f;
+        float startY = isFloating
+            ? FloorY - Height - 18.0f
+            : FloorY - Height;
+
+        Position = new Vector2f(startX, startY);
+        var muzzle = GetCurrentMuzzlePosition();
+        LastFireX = muzzle.X;
+        LastFireY = muzzle.Y;
+        Velocity = new Vector2f(spawnOnRightSide ? -20.0f : 20.0f, 0f);
+    }
+
     public void AdaptToTheme(float spriteWidth, float spriteHeight, bool isFloating, float muzzleOffsetX = 14.0f, float muzzleOffsetY = 76.0f)
     {
         if (!IsActive) return;

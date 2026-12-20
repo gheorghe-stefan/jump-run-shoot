@@ -24,10 +24,21 @@ public sealed class GameEngine
     public JumpRunShoot.Engine.AI.AutoPilotController AutoPilot { get; } = new();
     public float DemoGameOverTimer { get; set; } = 0f;
 
+    public MazeStageState? ActiveMaze { get; private set; }
+    public bool IsMazeModeActive => ActiveMaze != null;
+    public float StageClearTransitionTimer { get; private set; }
+    private float _lockedDoorNotifyCooldown;
+    private readonly HashSet<int> _activeMazeMonsterIndices = new();
+    private readonly HashSet<int> _activeMazePickupIndices = new();
+
     public void StartDemoMode()
     {
         IsDemoMode = true;
         DemoGameOverTimer = 0f;
+        if (IsMazeModeActive)
+        {
+            ExitMazeModeToHorizontal(preservePlayerProgress: false);
+        }
         AutoPilot.StartDemoMode();
     }
 
@@ -98,6 +109,17 @@ public sealed class GameEngine
         }
         SyncThemeMetamorphosis(triggerTransitionAnimation: false);
         SyncBossToCurrentTheme();
+
+        bool wantsMaze = CurrentTheme.UsesMazeStages && !IsDemoMode;
+        if (wantsMaze && !IsMazeModeActive)
+        {
+            EnterMazeStage(CurrentStage, preservePlayerProgress: true);
+        }
+        else if (!wantsMaze && IsMazeModeActive)
+        {
+            ExitMazeModeToHorizontal(preservePlayerProgress: true);
+        }
+
         ShowNotification($"THEME: {CurrentTheme.Name.ToUpperInvariant()}", 2.0f, EgaColorIndex.BrightCyan);
     }
 
@@ -313,10 +335,16 @@ public sealed class GameEngine
         }
         CurrentStage = 1;
         ActiveBoss.Reset();
-        MaxDistanceX = Player.Position.X;
-        MaxTileColumnReached = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
-
-        PopulateInitialArea();
+        if (CurrentTheme.UsesMazeStages && !IsDemoMode)
+        {
+            EnterMazeStage(1, preservePlayerProgress: false);
+        }
+        else
+        {
+            MaxDistanceX = Player.Position.X;
+            MaxTileColumnReached = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
+            PopulateInitialArea();
+        }
     }
 
     public void Restart(string? newSeed = null)
@@ -327,20 +355,36 @@ public sealed class GameEngine
         }
 
         Generator.SetSeed(CurrentSeed);
-        Grid.Reset();
+        Grid.ClearFiniteGrid();
+        ActiveMaze = null;
         _populatedChunks.Clear();
+        _activeMazeMonsterIndices.Clear();
+        _activeMazePickupIndices.Clear();
+        StageClearTransitionTimer = 0f;
+        _lockedDoorNotifyCooldown = 0f;
 
         for (int i = 0; i < Projectiles.Length; i++) Projectiles[i].IsActive = false;
         for (int i = 0; i < Monsters.Length; i++) Monsters[i].IsActive = false;
         for (int i = 0; i < Pickups.Length; i++) Pickups[i].IsActive = false;
         for (int i = 0; i < DeathEffects.Length; i++) DeathEffects[i].IsActive = false;
 
+        CurrentStage = 1;
+        ActiveBoss.Reset();
+        IsPaused = false;
+        IsGameOver = false;
+        DeathMessage = string.Empty;
+        PendingAudioFlags = 0;
+
+        if (CurrentTheme.UsesMazeStages && !IsDemoMode)
+        {
+            EnterMazeStage(1, preservePlayerProgress: false);
+            return;
+        }
+
         Vector2f spawnPos = FindRandomSpawnPosition(CurrentSeed);
         Player.Reset(spawnPos);
         Player.IsFlying = CurrentTheme.ZeroGravity || (CheatsEnabled && IsFlightCheatActive);
         Player.IsCompactFlight = CurrentTheme.ZeroGravity;
-        CurrentStage = 1;
-        ActiveBoss.Reset();
         SyncThemeMetamorphosis(triggerTransitionAnimation: false);
         if (!Player.IsFlying)
         {
@@ -349,12 +393,239 @@ public sealed class GameEngine
         Camera.SnapTo(Player.Position);
         MaxDistanceX = Player.Position.X;
         MaxTileColumnReached = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
-        IsPaused = false;
-        IsGameOver = false;
-        DeathMessage = string.Empty;
-        PendingAudioFlags = 0;
 
         PopulateInitialArea();
+    }
+
+    /// <summary>
+    /// Generates and loads a bounded multi-floor Tech-Fortress Maze Stage (Stage 1, 2, 3...)
+    /// with 3-color Keycards, stacked shootable crate doors, and a 2x2 Boss Hangar.
+    /// </summary>
+    public void EnterMazeStage(int stageNumber, bool preservePlayerProgress)
+    {
+        int stage = Math.Max(1, stageNumber);
+        CurrentStage = stage;
+        ActiveMaze = MazeFortressGenerator.Generate(CurrentSeed, stage);
+        Grid.LoadFiniteGrid(ActiveMaze.WidthTiles, ActiveMaze.HeightTiles, ActiveMaze.Tiles);
+
+        _populatedChunks.Clear();
+        _activeMazeMonsterIndices.Clear();
+        _activeMazePickupIndices.Clear();
+        StageClearTransitionTimer = 0f;
+        _lockedDoorNotifyCooldown = 0f;
+
+        for (int i = 0; i < Projectiles.Length; i++) Projectiles[i].IsActive = false;
+        for (int i = 0; i < Monsters.Length; i++) Monsters[i].IsActive = false;
+        for (int i = 0; i < Pickups.Length; i++) Pickups[i].IsActive = false;
+        for (int i = 0; i < DeathEffects.Length; i++) DeathEffects[i].IsActive = false;
+
+        if (preservePlayerProgress)
+        {
+            Player.Position = ActiveMaze.SpawnPosition;
+            Player.Velocity = Vector2f.Zero;
+            Player.IsGrounded = false;
+            Player.IsClimbing = false;
+            Player.IsClimbingDown = false;
+            Player.IsCrouching = false;
+            Player.ClearKeycards();
+            Player.Health = Math.Min(PlayerEntity.MaxHealth, Math.Max(1, Player.Health + 2));
+        }
+        else
+        {
+            Player.Reset(ActiveMaze.SpawnPosition);
+        }
+
+        Player.IsFlying = CurrentTheme.ZeroGravity || (CheatsEnabled && IsFlightCheatActive);
+        Player.IsCompactFlight = CurrentTheme.ZeroGravity;
+        SyncThemeMetamorphosis(triggerTransitionAnimation: false);
+        if (!Player.IsFlying) Player.Velocity.Y = 0f;
+
+        ActiveBoss.Reset();
+        Camera.SnapTo(Player.Position);
+        Camera.ClampToWorldBounds(
+            ActiveMaze.WidthTiles * PhysicsConstants.TileSize,
+            ActiveMaze.HeightTiles * PhysicsConstants.TileSize);
+        MaxDistanceX = Player.Position.X;
+        MaxTileColumnReached = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
+
+        StreamMazeRoomNeighborhood();
+        ShowNotification($"STAGE {stage} — FIND RED, GREEN & BLUE CARDS!", 3.2f, EgaColorIndex.Yellow);
+    }
+
+    private void ExitMazeModeToHorizontal(bool preservePlayerProgress)
+    {
+        ActiveMaze = null;
+        Grid.ClearFiniteGrid();
+        _populatedChunks.Clear();
+        _activeMazeMonsterIndices.Clear();
+        _activeMazePickupIndices.Clear();
+        StageClearTransitionTimer = 0f;
+        ActiveBoss.Reset();
+
+        for (int i = 0; i < Projectiles.Length; i++) Projectiles[i].IsActive = false;
+        for (int i = 0; i < Monsters.Length; i++) Monsters[i].IsActive = false;
+        for (int i = 0; i < Pickups.Length; i++) Pickups[i].IsActive = false;
+        for (int i = 0; i < DeathEffects.Length; i++) DeathEffects[i].IsActive = false;
+
+        Vector2f spawnPos = FindRandomSpawnPosition(CurrentSeed);
+        if (preservePlayerProgress)
+        {
+            Player.Position = spawnPos;
+            Player.Velocity = Vector2f.Zero;
+            Player.IsClimbing = false;
+            Player.IsClimbingDown = false;
+            Player.IsCrouching = false;
+            Player.ClearKeycards();
+        }
+        else
+        {
+            Player.Reset(spawnPos);
+        }
+        Player.IsFlying = CurrentTheme.ZeroGravity || (CheatsEnabled && IsFlightCheatActive);
+        Player.IsCompactFlight = CurrentTheme.ZeroGravity;
+        SyncThemeMetamorphosis(triggerTransitionAnimation: false);
+        Camera.SnapTo(Player.Position);
+        MaxDistanceX = Player.Position.X;
+        MaxTileColumnReached = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
+        PopulateInitialArea();
+    }
+
+    public void StreamMazeRoomNeighborhood()
+    {
+        if (ActiveMaze == null) return;
+
+        int ts = PhysicsConstants.TileSize;
+        int playerRc = Math.Clamp((int)MathF.Floor((Player.Position.X / ts - 1) / MazeFortressGenerator.RoomWidth), 0, ActiveMaze.RoomCols - 1);
+        int playerRr = Math.Clamp((int)MathF.Floor((Player.Position.Y / ts - 1) / MazeFortressGenerator.RoomHeight), 0, ActiveMaze.RoomRows - 1);
+        const int activeRoomRadius = 2;
+
+        // 1. Despawn distant maze monsters outside +-2 room radius (preserving Defeated state)
+        for (int i = 0; i < Monsters.Length; i++)
+        {
+            if (!Monsters[i].IsActive || Monsters[i].MazeSpawnIndex < 0) continue;
+            int idx = Monsters[i].MazeSpawnIndex;
+            var sp = ActiveMaze.MonsterSpawns[idx];
+            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius)
+            {
+                Monsters[i].IsActive = false;
+                _activeMazeMonsterIndices.Remove(idx);
+            }
+        }
+
+        // 2. Despawn distant maze pickups outside +-2 room radius (preserving Collected state)
+        for (int i = 0; i < Pickups.Length; i++)
+        {
+            if (!Pickups[i].IsActive || Pickups[i].MazeSpawnIndex < 0) continue;
+            int idx = Pickups[i].MazeSpawnIndex;
+            var sp = ActiveMaze.PickupSpawns[idx];
+            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius)
+            {
+                Pickups[i].IsActive = false;
+                _activeMazePickupIndices.Remove(idx);
+            }
+        }
+
+        // 3. Materialize undefeated monsters inside the active +-2 room neighborhood
+        for (int idx = 0; idx < ActiveMaze.MonsterSpawns.Count; idx++)
+        {
+            var sp = ActiveMaze.MonsterSpawns[idx];
+            if (sp.Defeated || _activeMazeMonsterIndices.Contains(idx)) continue;
+            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius) continue;
+
+            int freeSlot = -1;
+            for (int m = 0; m < Monsters.Length; m++)
+            {
+                if (!Monsters[m].IsActive) { freeSlot = m; break; }
+            }
+            if (freeSlot < 0) break;
+
+            Monsters[freeSlot].Spawn(freeSlot, sp.Type, sp.Position, sp.PlatformY, mazeSpawnIndex: idx);
+            if (sp.BonusHealth > 0)
+            {
+                Monsters[freeSlot].Health += sp.BonusHealth;
+                Monsters[freeSlot].MaxHealth += sp.BonusHealth;
+                Monsters[freeSlot].ScoreReward = MonsterEntity.CalculateScoreReward(Monsters[freeSlot].MaxHealth);
+            }
+            _activeMazeMonsterIndices.Add(idx);
+        }
+
+        // 4. Materialize uncollected pickups (including Red/Green/Blue Keycards!) inside active neighborhood
+        for (int idx = 0; idx < ActiveMaze.PickupSpawns.Count; idx++)
+        {
+            var sp = ActiveMaze.PickupSpawns[idx];
+            if (sp.Collected || _activeMazePickupIndices.Contains(idx)) continue;
+            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius) continue;
+
+            int freeSlot = -1;
+            for (int p = 0; p < Pickups.Length; p++)
+            {
+                if (!Pickups[p].IsActive) { freeSlot = p; break; }
+            }
+            if (freeSlot < 0) break;
+
+            Pickups[freeSlot].Spawn(sp.Type, sp.Position, mazeSpawnIndex: idx);
+            _activeMazePickupIndices.Add(idx);
+        }
+    }
+
+    private void TryUnlockNearbySecurityDoors()
+    {
+        if (!IsMazeModeActive) return;
+
+        int ts = PhysicsConstants.TileSize;
+        var box = Player.BoundingBox;
+        int minCol = (int)MathF.Floor((box.X - 6f) / ts);
+        int maxCol = (int)MathF.Floor((box.X + box.Width + 6f) / ts);
+        int minRow = (int)MathF.Floor((box.Y + 1f) / ts);
+        int maxRow = (int)MathF.Floor((box.Y + box.Height - 1f) / ts);
+
+        for (int c = minCol; c <= maxCol; c++)
+        {
+            for (int r = minRow; r <= maxRow; r++)
+            {
+                TileType t = Grid.GetTile(c, r);
+                if (!AabbCollisionResolver.IsLockedDoor(t)) continue;
+
+                if (Player.HasKeycardForDoor(t))
+                {
+                    // Open entire vertical door stack in this column
+                    int rUp = r;
+                    while (rUp >= 0 && Grid.GetTile(c, rUp) == t)
+                    {
+                        Grid.SetTile(c, rUp, TileType.Empty);
+                        SpawnCrateBreakEffect(c, rUp);
+                        rUp--;
+                    }
+                    int rDown = r + 1;
+                    while (rDown < Grid.HeightTiles && Grid.GetTile(c, rDown) == t)
+                    {
+                        Grid.SetTile(c, rDown, TileType.Empty);
+                        SpawnCrateBreakEffect(c, rDown);
+                        rDown++;
+                    }
+
+                    TriggerAudio(AudioEvent.Pickup);
+                    var (doorName, doorColor) = t switch
+                    {
+                        TileType.DoorRed => ("RED", EgaColorIndex.BrightRed),
+                        TileType.DoorGreen => ("GREEN", EgaColorIndex.BrightGreen),
+                        _ => ("BLUE", EgaColorIndex.BrightCyan)
+                    };
+                    ShowNotification($"{doorName} SECURITY DOOR UNLOCKED!", 2.2f, doorColor);
+                }
+                else if (_lockedDoorNotifyCooldown <= 0f)
+                {
+                    _lockedDoorNotifyCooldown = 1.6f;
+                    var (doorName, doorColor) = t switch
+                    {
+                        TileType.DoorRed => ("RED", EgaColorIndex.BrightRed),
+                        TileType.DoorGreen => ("GREEN", EgaColorIndex.BrightGreen),
+                        _ => ("BLUE", EgaColorIndex.BrightCyan)
+                    };
+                    ShowNotification($"LOCKED! NEEDS {doorName} KEYCARD", 2.0f, doorColor);
+                }
+            }
+        }
     }
 
     private void PopulateInitialArea()
@@ -413,6 +684,7 @@ public sealed class GameEngine
 
     public void PopulateChunkEntities(int chunkIndex)
     {
+        if (IsMazeModeActive) return;
         if (!_populatedChunks.Add(chunkIndex)) return;
 
         // Keep Boss Arena chunks completely clear of regular monsters and clutter for clean 1-on-1 stage boss fights
@@ -1042,6 +1314,14 @@ public sealed class GameEngine
     {
         Player.Score += monster.ScoreReward;
 
+        if (ActiveMaze != null && monster.MazeSpawnIndex >= 0 && monster.MazeSpawnIndex < ActiveMaze.MonsterSpawns.Count)
+        {
+            var sp = ActiveMaze.MonsterSpawns[monster.MazeSpawnIndex];
+            sp.Defeated = true;
+            ActiveMaze.MonsterSpawns[monster.MazeSpawnIndex] = sp;
+            _activeMazeMonsterIndices.Remove(monster.MazeSpawnIndex);
+        }
+
         AudioEvent specificDie = monster.Type switch
         {
             MonsterType.PatrolDroid => AudioEvent.MonsterDiePatrolDroid,
@@ -1217,13 +1497,37 @@ public sealed class GameEngine
 
         SyncThemeMetamorphosis(triggerTransitionAnimation: true);
 
+        // Stage Clear transition overlay (Maze Mode: celebrates Stage X clear, then generates Stage X+1!)
+        if (StageClearTransitionTimer > 0f)
+        {
+            for (int i = 0; i < DeathEffects.Length; i++)
+            {
+                if (DeathEffects[i].IsActive)
+                {
+                    DeathEffects[i].Timer += dt;
+                    if (DeathEffects[i].Timer >= DeathEffects[i].Duration) DeathEffects[i].IsActive = false;
+                }
+            }
+            StageClearTransitionTimer -= dt;
+            if (StageClearTransitionTimer <= 0f || Input.IsKeyJustPressed("Enter") || Input.IsKeyJustPressed("NumpadEnter"))
+            {
+                EnterMazeStage(CurrentStage, preservePlayerProgress: true);
+            }
+            return;
+        }
+
+        if (_lockedDoorNotifyCooldown > 0f)
+        {
+            _lockedDoorNotifyCooldown = MathF.Max(0f, _lockedDoorNotifyCooldown - dt);
+        }
+
         if (ActiveNotification.Timer > 0f)
         {
             ActiveNotification.Timer -= dt;
         }
 
         // Check if player fell below the world or ran out of health prior to frame update
-        if (Player.Position.Y > TileChunk.ChunkHeight * PhysicsConstants.TileSize)
+        if (Player.Position.Y > Grid.HeightTiles * PhysicsConstants.TileSize)
         {
             if (Player.IsGodMode || Player.IsFlying || Player.HasInvulnerabilityPowerup)
             {
@@ -1249,6 +1553,7 @@ public sealed class GameEngine
 
         // 1. Update Player Locomotion & Physics (crouch enabled only in gravity modes when not flying)
         Player.Update(dt, IsDemoMode && AutoPilot.IsActive ? AutoPilot : Input, Grid, allowCrouch: !CurrentTheme.ZeroGravity && !Player.IsFlying);
+        TryUnlockNearbySecurityDoors();
         SyncThemeMetamorphosis(triggerTransitionAnimation: true);
         if (Player.PendingAudioEvents != AudioEvent.None)
         {
@@ -1256,11 +1561,9 @@ public sealed class GameEngine
             Player.PendingAudioEvents = AudioEvent.None;
         }
 
-        // Distance scoring: advancing right into new tile columns awards score
-        // Smaller baseline score for horizontal advancement: 1 pt per tile step (+ slight scaling in deep chunks)
-        // making monster combat (quadratic score based on monster life) the primary score reward
+        // Distance scoring: advancing right into new tile columns awards score (horizontal streaming mode)
         int currentTileCol = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
-        if (currentTileCol > MaxTileColumnReached)
+        if (!IsMazeModeActive && currentTileCol > MaxTileColumnReached)
         {
             for (int c = MaxTileColumnReached + 1; c <= currentTileCol; c++)
             {
@@ -1272,7 +1575,7 @@ public sealed class GameEngine
             MaxDistanceX = Player.Position.X;
         }
 
-        if (Player.Position.Y > TileChunk.ChunkHeight * PhysicsConstants.TileSize)
+        if (Player.Position.Y > Grid.HeightTiles * PhysicsConstants.TileSize)
         {
             if (Player.IsGodMode || Player.IsFlying || Player.HasInvulnerabilityPowerup)
             {
@@ -1296,9 +1599,9 @@ public sealed class GameEngine
             return;
         }
 
-        // 1b. Stage Boss Trigger & Right-Only Arena Barrier (player can always retreat left to gather lives/powerups!)
+        // 1b. Stage Boss Trigger & Right-Only Arena Barrier (horizontal mode; Maze Boss Hangars have solid fortress walls)
         CheckAndTriggerStageBoss();
-        if (ActiveBoss.IsActive)
+        if (ActiveBoss.IsActive && !IsMazeModeActive)
         {
             float activeRightOffset = Player.UsesWideCaterpillarBox
                 ? (PlayerEntity.LowProfileBoxOffsetX + PlayerEntity.LowProfileBoxWidth)
@@ -1339,25 +1642,44 @@ public sealed class GameEngine
         }
 
         // 2. Camera Tracking & Entity Streaming Neighborhood
-        if (ActiveBoss.IsActive && ActiveBoss.IsEngagedOnScreen && Player.Position.X >= ActiveBoss.ArenaLeftX)
+        if (IsMazeModeActive)
         {
-            // Inside Boss Arena: track X (clamped at MaxCameraX, open to the left!) and elevate Y cleanly
-            // without vertical tug-of-war so the entire screen-tall boss is visible head-to-toe!
-            Camera.FollowX(Player.Position, dt);
-            Camera.ClampMaxX(ActiveBoss.MaxCameraX);
-            Camera.FollowBossArenaY(ActiveBoss.FloorY, Player.Position.Y, dt);
+            if (ActiveBoss.IsActive && ActiveBoss.IsEngagedOnScreen && ActiveMaze!.IsInsideBossChamber(Player.Position))
+            {
+                Camera.FollowX(Player.Position, dt);
+                Camera.FollowBossArenaY(ActiveBoss.FloorY, Player.Position.Y, dt);
+            }
+            else
+            {
+                Camera.Follow(Player.Position, dt);
+            }
+            Camera.ClampToWorldBounds(
+                ActiveMaze!.WidthTiles * PhysicsConstants.TileSize,
+                ActiveMaze.HeightTiles * PhysicsConstants.TileSize);
+            StreamMazeRoomNeighborhood();
         }
         else
         {
-            Camera.Follow(Player.Position, dt);
-            if (ActiveBoss.IsActive)
+            if (ActiveBoss.IsActive && ActiveBoss.IsEngagedOnScreen && Player.Position.X >= ActiveBoss.ArenaLeftX)
             {
-                // Disable rightward scrolling while boss is alive, leaving leftward scrolling open for retreating
+                // Inside Boss Arena: track X (clamped at MaxCameraX, open to the left!) and elevate Y cleanly
+                // without vertical tug-of-war so the entire screen-tall boss is visible head-to-toe!
+                Camera.FollowX(Player.Position, dt);
                 Camera.ClampMaxX(ActiveBoss.MaxCameraX);
+                Camera.FollowBossArenaY(ActiveBoss.FloorY, Player.Position.Y, dt);
             }
+            else
+            {
+                Camera.Follow(Player.Position, dt);
+                if (ActiveBoss.IsActive)
+                {
+                    // Disable rightward scrolling while boss is alive, leaving leftward scrolling open for retreating
+                    Camera.ClampMaxX(ActiveBoss.MaxCameraX);
+                }
+            }
+            int currentChunk = (int)MathF.Floor(Player.Position.X / (TileChunk.ChunkWidth * PhysicsConstants.TileSize));
+            StreamChunkNeighborhood(currentChunk);
         }
-        int currentChunk = (int)MathF.Floor(Player.Position.X / (TileChunk.ChunkWidth * PhysicsConstants.TileSize));
-        StreamChunkNeighborhood(currentChunk);
 
         // 2b. Collect Pickups before combat checks so grabbing Invulnerability/MedKit on the same tick protects the player
         UpdatePickups(dt);
@@ -1386,7 +1708,7 @@ public sealed class GameEngine
                 {
                     TileType t = Grid.GetTile(col, r);
                     bool stopOnPlatform = !Projectiles[i].FromPlayer && (t is TileType.OneWayPlatform or TileType.Hazard);
-                    if (t is TileType.Solid or TileType.Border or TileType.Crate || stopOnPlatform)
+                    if (AabbCollisionResolver.IsSolid(t) || stopOnPlatform)
                     {
                         hitTile = true;
                         if (t == TileType.Crate && Projectiles[i].FromPlayer)
@@ -1401,7 +1723,7 @@ public sealed class GameEngine
             {
                 int row = (int)MathF.Floor((Projectiles[i].Position.Y + 2.0f) / PhysicsConstants.TileSize);
                 TileType t = Grid.GetTile(col, row);
-                if (t is TileType.Solid or TileType.Border or TileType.Crate)
+                if (AabbCollisionResolver.IsSolid(t))
                 {
                     hitTile = true;
                     if (t == TileType.Crate && Projectiles[i].FromPlayer)
@@ -1613,6 +1935,31 @@ public sealed class GameEngine
     {
         if (!CurrentTheme.HasBossEncounters || ActiveBoss.IsActive) return;
 
+        if (ActiveMaze != null)
+        {
+            if (ActiveMaze.BossSpawned || ActiveMaze.BossDefeated) return;
+            if (!ActiveMaze.IsInsideBossChamber(Player.Position)) return;
+
+            ActiveMaze.BossSpawned = true;
+            var ch = ActiveMaze.BossChamber;
+            var mazeBossSpr = CurrentTheme.Assets.BossSprites![0];
+            ActiveBoss.SpawnInMazeChamber(
+                CurrentStage,
+                ch.LeftPx,
+                ch.RightPx,
+                ch.FloorPx,
+                mazeBossSpr.Width,
+                mazeBossSpr.Height,
+                isFloating: CurrentTheme.ZeroGravity,
+                muzzleOffsetX: CurrentTheme.Assets.BossMuzzleOffsetX,
+                muzzleOffsetY: CurrentTheme.Assets.BossMuzzleOffsetY,
+                spawnOnRightSide: ch.EntranceOnLeft);
+
+            ShowNotification($"DEFEAT BOSS MONSTER TO FINISH STAGE {CurrentStage}", 3.2f, EgaColorIndex.Yellow);
+            TriggerAudio(AudioEvent.BossAppear);
+            return;
+        }
+
         float triggerX = GetBossTriggerX(CurrentStage);
         if (Player.Position.X < triggerX) return;
 
@@ -1669,6 +2016,12 @@ public sealed class GameEngine
         ForceSpawnPickup(bonusType, new Vector2f(dropX + 20.0f, dropY));
 
         ShowNotification($"STAGE {clearedStage} COMPLETE! +{reward} PTS", 3.2f, EgaColorIndex.BrightGreen);
+
+        if (ActiveMaze != null)
+        {
+            ActiveMaze.BossDefeated = true;
+            StageClearTransitionTimer = 3.5f;
+        }
     }
 
     private void ForceSpawnPickup(PickupType type, Vector2f pos)
@@ -1719,6 +2072,13 @@ public sealed class GameEngine
             if (Pickups[i].BoundingBox.Overlaps(Player.BoundingBox))
             {
                 Pickups[i].IsActive = false;
+                if (ActiveMaze != null && Pickups[i].MazeSpawnIndex >= 0 && Pickups[i].MazeSpawnIndex < ActiveMaze.PickupSpawns.Count)
+                {
+                    var sp = ActiveMaze.PickupSpawns[Pickups[i].MazeSpawnIndex];
+                    sp.Collected = true;
+                    ActiveMaze.PickupSpawns[Pickups[i].MazeSpawnIndex] = sp;
+                    _activeMazePickupIndices.Remove(Pickups[i].MazeSpawnIndex);
+                }
                 TriggerAudio(AudioEvent.Pickup);
                 switch (Pickups[i].Type)
                 {
@@ -1774,6 +2134,21 @@ public sealed class GameEngine
                     case PickupType.SpreadShot:
                         Player.HasSpreadShot = true;
                         ShowNotification(GetSpreadNotification(), 2.5f, EgaColorIndex.Yellow);
+                        break;
+                    case PickupType.KeycardRed:
+                        Player.HasRedKeycard = true;
+                        Player.Score += 500;
+                        ShowNotification("RED KEYCARD ACQUIRED!", 2.5f, EgaColorIndex.BrightRed);
+                        break;
+                    case PickupType.KeycardGreen:
+                        Player.HasGreenKeycard = true;
+                        Player.Score += 750;
+                        ShowNotification("GREEN KEYCARD ACQUIRED!", 2.5f, EgaColorIndex.BrightGreen);
+                        break;
+                    case PickupType.KeycardBlue:
+                        Player.HasBlueKeycard = true;
+                        Player.Score += 1000;
+                        ShowNotification("BLUE KEYCARD! BOSS HANGAR UNLOCKED", 2.8f, EgaColorIndex.BrightCyan);
                         break;
                     case PickupType.Invulnerability:
                         bool wasAlreadyActive = Player.InvulnerabilityPowerupTimer > 0.0f;
@@ -1919,6 +2294,10 @@ public sealed class GameEngine
         int notificationBannerX = hasActiveNotification ? (320 - notificationBannerW) / 2 : 0;
         int notificationRightEdge = hasActiveNotification ? (notificationBannerX + notificationBannerW) : 0;
         GameRenderer.DrawHud(FrameBuffer, CurrentTheme.Assets, Player, CurrentSeed, Fps, hasActiveNotification, notificationRightEdge);
+        if (IsMazeModeActive)
+        {
+            GameRenderer.DrawMazeStageHud(FrameBuffer, Player, CurrentStage, hasActiveNotification);
+        }
 
         if (IsDemoMode)
         {
@@ -1968,7 +2347,7 @@ public sealed class GameEngine
             GameRenderer.DrawBossHealthBar(FrameBuffer, CurrentTheme.Assets, ActiveBoss);
         }
 
-        // 9. Game Over / Death Banner (Wait for Key to Respawn)
+        // 9. Game Over / Stage Clear / Cheat Guide / Pause Overlays
         if (IsGameOver)
         {
             FrameBuffer.DrawBeveledBox(44, 48, 232, 104, EgaPalette.GetRgba(EgaColorIndex.Black),
@@ -1988,6 +2367,19 @@ public sealed class GameEngine
 
             const string prompt = "PRESS ANY KEY TO RESPAWN";
             FrameBuffer.DrawText((320 - prompt.Length * 8) / 2, 126, prompt, EgaColorIndex.BrightCyan);
+        }
+        else if (StageClearTransitionTimer > 0f)
+        {
+            FrameBuffer.DrawBeveledBox(36, 54, 248, 86, EgaPalette.GetRgba(EgaColorIndex.Black),
+                EgaPalette.GetRgba(EgaColorIndex.BrightGreen), EgaPalette.GetRgba(EgaColorIndex.Green));
+            string clearTitle = $"* STAGE {Math.Max(1, CurrentStage - 1)} CLEARED! *";
+            FrameBuffer.DrawText((320 - clearTitle.Length * 8) / 2, 66, clearTitle, EgaColorIndex.BrightGreen);
+            string nextStageLine = $"GENERATING STAGE {CurrentStage} FORTRESS...";
+            FrameBuffer.DrawText((320 - nextStageLine.Length * 8) / 2, 86, nextStageLine, EgaColorIndex.Yellow);
+            string scoreLine = $"SCORE: {Player.Score:D6}   +2 HP BONUS";
+            FrameBuffer.DrawText((320 - scoreLine.Length * 8) / 2, 102, scoreLine, EgaColorIndex.BrightWhite);
+            const string continueLine = "PRESS [ENTER] TO CONTINUE";
+            FrameBuffer.DrawText((320 - continueLine.Length * 8) / 2, 120, continueLine, EgaColorIndex.BrightCyan);
         }
         else if (IsCheatPopupOpen)
         {
