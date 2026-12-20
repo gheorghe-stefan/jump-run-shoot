@@ -149,4 +149,27 @@ public class PickupOverhaulTests
 
         Assert.True(engine.Player.HasSpreadShot, "Relic collected with no enemies nearby must grant a missing powerup upgrade.");
     }
+
+    [Fact]
+    public void InvulnerabilityHud_DrawsCleanFrameWithoutCornerRedRectArtifact_AndStageBannerFitsCleanly()
+    {
+        var engine = new GameEngine("POLAR_CORNER_TEST");
+        engine.SetTheme(4); // Polar Adventure
+        engine.EnterMazeStage(2, preservePlayerProgress: true);
+        Assert.True(engine.ActiveNotification.Text.Length * 8 + 16 <= 310,
+            $"Stage banner '{engine.ActiveNotification.Text}' overflows 310px banner width!");
+
+        // Draw HUD onto a bright-cyan playfield with invulnerability shield active
+        var fb = new FrameBuffer();
+        fb.Clear(EgaColorIndex.BrightCyan);
+        engine.Player.InvulnerabilityPowerupTimer = 4.0f;
+
+        GameRenderer.DrawHud(fb, engine.CurrentTheme.Assets, engine.Player, "VICTORAS", 60);
+
+        // Interior lower corners (inside the 2px viewport frame) must remain unobstructed (no 16x8 red/black corner rect!)
+        uint brightCyan = EgaPalette.GetRgba(EgaColorIndex.BrightCyan);
+        Assert.Equal(brightCyan, fb.Pixels[195 * FrameBuffer.Width + 6]);
+        Assert.Equal(brightCyan, fb.Pixels[195 * FrameBuffer.Width + 312]);
+        Assert.Equal(brightCyan, fb.Pixels[20 * FrameBuffer.Width + 6]);
+    }
 }

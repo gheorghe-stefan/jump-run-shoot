@@ -1098,15 +1098,9 @@ public static class GameRenderer
             bool pulse = ((int)(player.InvulnerabilityPowerupTimer * 6) % 2 == 0);
             EgaColorIndex hueColor = pulse ? EgaColorIndex.BrightRed : EgaColorIndex.Red;
 
-            // Red hue viewport frame
+            // Crisp 2px pulsing red viewport frame (solid EGA lines, no dithered corner blocks)
             fb.DrawRect(0, 16, 320, 184, hueColor);
             fb.DrawRect(1, 17, 318, 182, pulse ? EgaColorIndex.Red : EgaColorIndex.DarkGray);
-
-            // Red hue corner accents
-            fb.DrawDitherRect(0, 16, 16, 8, EgaColorIndex.Red, EgaColorIndex.Black);
-            fb.DrawDitherRect(304, 16, 16, 8, EgaColorIndex.Red, EgaColorIndex.Black);
-            fb.DrawDitherRect(0, 192, 16, 8, EgaColorIndex.Red, EgaColorIndex.Black);
-            fb.DrawDitherRect(304, 192, 16, 8, EgaColorIndex.Red, EgaColorIndex.Black);
 
             // Cumulative counter display on the right (minimizes cleanly to the right side when a notification banner is visible)
             string shieldText = FormatInvulnerabilityCounterText(player.InvulnerabilityPowerupTimer, minimized: hasActiveNotification);

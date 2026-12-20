@@ -468,7 +468,7 @@ public sealed class GameEngine
         MaxTileColumnReached = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
 
         StreamMazeRoomNeighborhood();
-        ShowNotification($"STAGE {stage} — FIND RED, GREEN & BLUE CARDS!", 3.2f, EgaColorIndex.Yellow);
+        ShowNotification($"STAGE {stage}: FIND 3 KEYCARDS & BOSS!", 3.2f, EgaColorIndex.Yellow);
     }
 
     private void ExitMazeModeToHorizontal(bool preservePlayerProgress)

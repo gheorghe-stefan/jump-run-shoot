@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.9.1";
-    public const string BuildTag = "+50% Boss HP (150 base, +40/stage), more shooter monsters per Maze room, and aggressive aimed enemy fire";
+    public const string Version = "0.9.2";
+    public const string BuildTag = "Remove red dithered corner rectangle artifact during Invulnerability Shield & tighten stage banner width";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";
