@@ -6,15 +6,17 @@ using JumpRunShoot.Engine.Physics;
 namespace JumpRunShoot.Engine.World;
 
 /// <summary>
-/// Generates big, classic multi-floor tech-fortress Maze Stages (Option A: Stage 1, 2, 3...)
-/// featuring 3-color security keycard progression (Red -> Green -> Blue), shootable stacked-crate doors,
-/// 1-cell crouch ventilation ducts, vertical ladder shafts, hazard galleries, armory vaults,
-/// and a dedicated 2x2 Boss Hangar in the opposite corner.
+/// Generates dense, classic multi-floor tech-fortress Maze Stages (Option A: Stage 1, 2, 3...)
+/// with compact 15x7 rooms packed with platforms, monsters, gems/powerups, 3-color keycard progression
+/// (Red -> Green -> Blue), shootable stacked-crate doors, 1-cell crouch vents, and a 2x3 Boss Hangar.
 /// </summary>
 public static class MazeFortressGenerator
 {
-    public const int RoomWidth = 20;
-    public const int RoomHeight = 10;
+    public const int RoomWidth = 15;
+    public const int RoomHeight = 7;
+
+    private const int BossHangarCols = 2;
+    private const int BossHangarRows = 3; // 29x20 interior tiles (464x320 px) — roomy for giant Mecha-Titan!
 
     private enum EdgeKind : byte
     {
@@ -32,10 +34,10 @@ public static class MazeFortressGenerator
         int s = Math.Max(1, stageNumber);
         return s switch
         {
-            1 => (6, 5), // 30 big rooms (122x52 tiles = 1952x832 px)
-            2 => (7, 5), // 35 big rooms (142x52 tiles)
-            3 => (7, 6), // 42 big rooms (142x62 tiles)
-            _ => (8, 6)  // 48 big rooms (162x62 tiles)
+            1 => (8, 7),  // 56 dense rooms (122x51 tiles = 1952x816 px)
+            2 => (9, 7),  // 63 dense rooms (137x51 tiles)
+            3 => (9, 8),  // 72 dense rooms (137x58 tiles)
+            _ => (10, 8)  // 80 dense rooms (152x58 tiles)
         };
     }
 
@@ -60,7 +62,7 @@ public static class MazeFortressGenerator
             tiles[r * widthTiles + c] = t;
         }
 
-        // 1. Fill outer indestructible border frame + room grid divider walls & floor decks
+        // 1. Outer indestructible border frame + compact room grid divider walls & floor decks
         for (int r = 0; r < heightTiles; r++)
         {
             for (int c = 0; c < widthTiles; c++)
@@ -89,24 +91,20 @@ public static class MazeFortressGenerator
             }
         }
 
-        // 2. Choose Boss Hangar (2x2 corner) and opposite Spawn Room (varies per stage!)
+        // 2. Reserve 2x3 Boss Hangar in a fortress corner & Spawn Room in the opposite corner (rotates per stage)
         int cornerMode = (stage - 1) % 4;
-        int bossRc = (cornerMode == 0 || cornerMode == 1) ? roomCols - 2 : 0;
-        int bossRr = (cornerMode == 0 || cornerMode == 2) ? roomRows - 2 : 0;
+        int bossRc = (cornerMode == 0 || cornerMode == 1) ? roomCols - BossHangarCols : 0;
+        int bossRr = (cornerMode == 0 || cornerMode == 2) ? roomRows - BossHangarRows : 0;
         int spawnRc = bossRc == 0 ? roomCols - 1 : 0;
         int spawnRr = bossRr == 0 ? roomRows - 1 : 0;
 
         bool[,] isBossCell = new bool[roomCols, roomRows];
-        for (int dr = 0; dr < 2; dr++)
-            for (int dc = 0; dc < 2; dc++)
+        for (int dr = 0; dr < BossHangarRows; dr++)
+            for (int dc = 0; dc < BossHangarCols; dc++)
                 isBossCell[bossRc + dc, bossRr + dr] = true;
 
-        // Boss Hangar entrance connects horizontally on its bottom floor (bossRr + 1)
         bool entranceOnLeft = bossRc > 0;
-        int bossEntryInnerRc = entranceOnLeft ? bossRc : bossRc + 1;
-        int bossEntryInnerRr = bossRr + 1;
-        int bossGateRc = entranceOnLeft ? bossRc - 1 : bossRc + 2;
-        int bossGateRr = bossRr + 1;
+        int bossEntryInnerRr = bossRr + BossHangarRows - 1;
 
         // 3. Randomized DFS spanning tree over all non-boss rooms starting from Spawn
         var horizEdges = new EdgeKind[roomCols - 1, roomRows];
@@ -138,7 +136,7 @@ public static class MazeFortressGenerator
             var (cc, cr) = stack.Peek();
             var unvisitedNeighbors = new List<(int NC, int NR)>();
 
-            // Bias slightly toward horizontal hallways (2:1) so corridors feel long and classic like Duke 1!
+            // Favor horizontal hallways (2:1) so multi-room corridors feel classic and fast-paced
             for (int i = 0; i < dirs.Length; i++)
             {
                 int nc = cc + dirs[i].DC;
@@ -178,11 +176,7 @@ public static class MazeFortressGenerator
             stack.Push((nextC, nextR));
         }
 
-        // 4. Compute subtree sizes & partition non-boss rooms into 3 progressive keycard wings:
-        //    Region 0 (Open start -> contains Red Key)
-        //    Region 1 (Behind DoorRed -> contains Green Key)
-        //    Region 2 (Behind DoorGreen -> contains Blue Key)
-        //    Boss Hangar (Behind DoorBlue!)
+        // 4. Partition non-boss rooms into 3 progressive keycard wings (Red -> Green -> Blue -> Boss Hangar)
         var subtreeSize = new int[roomCols, roomRows];
         int ComputeSubtree(int c, int r)
         {
@@ -200,7 +194,6 @@ public static class MazeFortressGenerator
             foreach (var ch in children[c, r]) PaintSubtree(ch.C, ch.R, reg);
         }
 
-        // Helper: find best horizontal tree edge inside a target region whose subtree size is close to idealSize
         bool TryPickHorizontalGate(int targetRegion, int minSize, int maxSize, int idealSize, out int gateChildC, out int gateChildR)
         {
             gateChildC = -1;
@@ -215,7 +208,7 @@ public static class MazeFortressGenerator
                     if (region[c, r] != targetRegion) continue;
                     int pc = parentCol[c, r];
                     int pr = parentRow[c, r];
-                    if (pc < 0 || pr != r) continue; // Must be a horizontal tree edge!
+                    if (pc < 0 || pr != r) continue;
                     if (region[pc, pr] != targetRegion) continue;
 
                     int sz = subtreeSize[c, r];
@@ -233,15 +226,13 @@ public static class MazeFortressGenerator
             return gateChildC >= 0;
         }
 
-        // Pick Red Gate (Region 0 -> Region 1)
         int redGateC = -1, redGateR = -1;
-        if (!TryPickHorizontalGate(0, 4, totalPlayableRooms - 4, totalPlayableRooms / 2, out redGateC, out redGateR))
+        if (!TryPickHorizontalGate(0, 6, totalPlayableRooms - 6, totalPlayableRooms / 2, out redGateC, out redGateR))
         {
             TryPickHorizontalGate(0, 2, totalPlayableRooms - 2, totalPlayableRooms / 2, out redGateC, out redGateR);
         }
         if (redGateC < 0)
         {
-            // Ultimate fallback: pick any horizontal tree edge
             TryPickHorizontalGate(0, 1, totalPlayableRooms - 1, totalPlayableRooms / 3, out redGateC, out redGateR);
         }
         if (redGateC >= 0)
@@ -251,18 +242,16 @@ public static class MazeFortressGenerator
             horizEdges[wallIdx, redGateR] = EdgeKind.DoorRed;
         }
 
-        // Pick Green Gate (Region 1 -> Region 2, or fallback Region 0 -> Region 2 if Region 1 had no nested horizontal branch)
         int greenGateC = -1, greenGateR = -1;
         int reg1Size = redGateC >= 0 ? subtreeSize[redGateC, redGateR] : 0;
-        if (reg1Size >= 3)
+        if (reg1Size >= 4)
         {
-            TryPickHorizontalGate(1, 2, reg1Size - 1, Math.Max(2, reg1Size / 2), out greenGateC, out greenGateR);
-            if (greenGateC < 0) TryPickHorizontalGate(1, 1, reg1Size - 1, 1, out greenGateC, out greenGateR);
+            TryPickHorizontalGate(1, 3, reg1Size - 2, Math.Max(3, reg1Size / 2), out greenGateC, out greenGateR);
+            if (greenGateC < 0) TryPickHorizontalGate(1, 1, reg1Size - 1, 2, out greenGateC, out greenGateR);
         }
         if (greenGateC < 0)
         {
-            // Place Green Wing branching off Region 0 (still locked by DoorGreen, whose key is inside Region 1!)
-            TryPickHorizontalGate(0, 1, Math.Max(1, totalPlayableRooms - reg1Size - 2), 3, out greenGateC, out greenGateR);
+            TryPickHorizontalGate(0, 1, Math.Max(1, totalPlayableRooms - reg1Size - 2), 4, out greenGateC, out greenGateR);
         }
         if (greenGateC >= 0)
         {
@@ -271,7 +260,7 @@ public static class MazeFortressGenerator
             horizEdges[wallIdx, greenGateR] = EdgeKind.DoorGreen;
         }
 
-        // 5. Add intra-region loops & shortcuts (NEVER crossing between different keycard regions!)
+        // 5. Intra-region loops, crouch shortcuts & abundant stacked-box shootable doors
         for (int r = 0; r < roomRows; r++)
         {
             for (int c = 0; c < roomCols - 1; c++)
@@ -280,11 +269,11 @@ public static class MazeFortressGenerator
                 if (horizEdges[c, r] != EdgeKind.None) continue;
                 if (region[c, r] != region[c + 1, r]) continue;
 
-                if (rng.NextBool(0.30f))
+                if (rng.NextBool(0.36f))
                 {
                     float roll = rng.NextFloat();
-                    if (roll < 0.48f) horizEdges[c, r] = EdgeKind.CrateDoor;
-                    else if (roll < 0.72f) horizEdges[c, r] = EdgeKind.CrouchVent;
+                    if (roll < 0.50f) horizEdges[c, r] = EdgeKind.CrateDoor;
+                    else if (roll < 0.74f) horizEdges[c, r] = EdgeKind.CrouchVent;
                     else horizEdges[c, r] = EdgeKind.Open;
                 }
             }
@@ -297,14 +286,13 @@ public static class MazeFortressGenerator
                 if (vertEdges[c, r] != EdgeKind.None) continue;
                 if (region[c, r] != region[c, r + 1]) continue;
 
-                if (rng.NextBool(0.24f))
+                if (rng.NextBool(0.28f))
                 {
                     vertEdges[c, r] = EdgeKind.Open;
                 }
             }
         }
 
-        // Upgrade ~35% of normal open horizontal tree passages into Shootable Stacked-Box Doors!
         int shootableCrateDoorCount = 0;
         for (int r = 0; r < roomRows; r++)
         {
@@ -316,10 +304,9 @@ public static class MazeFortressGenerator
                     continue;
                 }
                 if (horizEdges[c, r] != EdgeKind.Open) continue;
-                // Keep Spawn Room's immediate doorway unobstructed for crisp opening sightlines
                 if ((c == spawnRc && r == spawnRr) || (c + 1 == spawnRc && r == spawnRr)) continue;
 
-                if (rng.NextBool(0.35f))
+                if (rng.NextBool(0.36f))
                 {
                     horizEdges[c, r] = EdgeKind.CrateDoor;
                     shootableCrateDoorCount++;
@@ -327,31 +314,29 @@ public static class MazeFortressGenerator
             }
         }
 
-        // Connect Boss Hangar entrance via Blue Security Door!
-        int bossDoorWallIdx = entranceOnLeft ? bossRc - 1 : bossRc + 1;
+        int bossDoorWallIdx = entranceOnLeft ? bossRc - 1 : bossRc + BossHangarCols - 1;
         horizEdges[bossDoorWallIdx, bossEntryInnerRr] = EdgeKind.DoorBlue;
 
-        // 6. Pick keycard rooms (farthest room within each wing so exploration feels genuinely rewarding!)
+        // 6. Choose deep rooms in each wing for Red, Green, and Blue Keycards
         (int C, int R) FindFarthestRoomInRegion(int targetRegion, (int C, int R) avoidA, (int C, int R) avoidB)
         {
-            int bestC = -1, bestR = -1, bestDepth = -1;
+            int bestC = -1, bestR = -1, bestScore = -1;
             for (int c = 0; c < roomCols; c++)
             {
                 for (int r = 0; r < roomRows; r++)
                 {
                     if (isBossCell[c, r] || region[c, r] != targetRegion) continue;
                     if ((c == avoidA.C && r == avoidA.R) || (c == avoidB.C && r == avoidB.R)) continue;
-                    int score = depth[c, r] * 4 + (children[c, r].Count == 0 ? 5 : 0);
-                    if (score > bestDepth)
+                    int score = depth[c, r] * 4 + (children[c, r].Count == 0 ? 6 : 0);
+                    if (score > bestScore)
                     {
-                        bestDepth = score;
+                        bestScore = score;
                         bestC = c;
                         bestR = r;
                     }
                 }
             }
             if (bestC >= 0) return (bestC, bestR);
-            // Fallback: any room in targetRegion
             for (int c = 0; c < roomCols; c++)
                 for (int r = 0; r < roomRows; r++)
                     if (!isBossCell[c, r] && region[c, r] == targetRegion)
@@ -363,11 +348,11 @@ public static class MazeFortressGenerator
         var greenKeyRoom = FindFarthestRoomInRegion(1, (spawnRc, spawnRr), redKeyRoom);
         var blueKeyRoom = FindFarthestRoomInRegion(2, redKeyRoom, greenKeyRoom);
 
-        // 7. Carve Boss Hangar (2x2 completely open interior!)
+        // 7. Carve 2x3 Boss Hangar (29x20 open interior = 464x320 px!)
         int hangarLeftCol = GetRoomInteriorLeft(bossRc);
-        int hangarRightCol = GetRoomInteriorRight(bossRc + 1);
+        int hangarRightCol = GetRoomInteriorRight(bossRc + BossHangarCols - 1);
         int hangarTopRow = GetRoomInteriorTop(bossRr);
-        int hangarFloorRow = GetRoomFloorRow(bossRr + 1);
+        int hangarFloorRow = GetRoomFloorRow(bossRr + BossHangarRows - 1);
 
         for (int r = hangarTopRow; r < hangarFloorRow; r++)
         {
@@ -376,20 +361,19 @@ public static class MazeFortressGenerator
                 SetT(c, r, TileType.Empty);
             }
         }
-        // Reinforce Boss Hangar floor & ceiling cleanly
         for (int c = hangarLeftCol; c <= hangarRightCol; c++)
         {
             SetT(c, hangarFloorRow, TileType.Solid);
         }
-        // Short tactical catwalk balcony near entry side for dodging low volleys
-        int catwalkStart = entranceOnLeft ? hangarLeftCol + 2 : hangarRightCol - 6;
-        int catwalkRow = hangarFloorRow - 4;
-        for (int c = catwalkStart; c < catwalkStart + 5; c++)
+        // Two tiered tactical catwalk balconies on the entry side for dodging boss volleys
+        int catStart = entranceOnLeft ? hangarLeftCol + 2 : hangarRightCol - 5;
+        for (int c = catStart; c < catStart + 4; c++)
         {
-            SetT(c, catwalkRow, TileType.OneWayPlatform);
+            SetT(c, hangarFloorRow - 4, TileType.OneWayPlatform);
+            SetT(c, hangarFloorRow - 8, TileType.OneWayPlatform);
         }
 
-        // 8. Carve all Horizontal Doorways (Open, CrateDoor, CrouchVent, DoorRed, DoorGreen, DoorBlue)
+        // 8. Carve all Horizontal Doorways
         for (int r = 0; r < roomRows; r++)
         {
             int floorRow = GetRoomFloorRow(r);
@@ -414,7 +398,6 @@ public static class MazeFortressGenerator
                         break;
 
                     case EdgeKind.CrouchVent:
-                        // 1-cell crouch crawlway at floor level (optional shortcut!)
                         SetT(wallCol, floorRow - 1, TileType.Empty);
                         SetT(wallCol, floorRow - 2, TileType.Solid);
                         SetT(wallCol, floorRow - 3, TileType.Solid);
@@ -441,9 +424,8 @@ public static class MazeFortressGenerator
             }
         }
 
-        // 9. Track vertical shaft columns per room so interior furniture never collides with ladders
+        // 9. Carve Vertical Ladder Shafts & Drop-Hatches
         var shaftCols = new HashSet<(int RC, int RR, int Col)>();
-        var shaftColumnPerEdge = new int[roomCols, roomRows - 1];
 
         for (int r = 0; r < roomRows - 1; r++)
         {
@@ -454,15 +436,11 @@ public static class MazeFortressGenerator
                 if (vertEdges[c, r] == EdgeKind.None) continue;
 
                 int x0 = GetRoomInteriorLeft(c);
-                // Place shaft cleanly away from side walls (offset 4..14)
-                int shaftCol = x0 + rng.NextInt(4, RoomWidth - 6);
-                shaftColumnPerEdge[c, r] = shaftCol;
+                int shaftCol = x0 + rng.NextInt(3, RoomWidth - 5);
 
-                // Carve 2-tile opening through floor deck: ladder column + open drop-hatch column
                 SetT(shaftCol, upperFloorRow, TileType.Ladder);
                 SetT(shaftCol + 1, upperFloorRow, TileType.OneWayPlatform);
 
-                // Run continuous ladder from lower room's floor straight up into upper room's floor
                 for (int lr = upperFloorRow; lr < lowerFloorRow; lr++)
                 {
                     SetT(shaftCol, lr, TileType.Ladder);
@@ -475,7 +453,7 @@ public static class MazeFortressGenerator
             }
         }
 
-        // 10. Decorate every playable room with rich industrial Duke-fortress architecture + monsters + loot!
+        // 10. Pack EVERY compact 15x7 room with rich platforms, multiple monsters, and abundant goodies!
         var monsterSpawns = new List<MazeMonsterSpawn>();
         var pickupSpawns = new List<MazePickupSpawn>();
         int ts = PhysicsConstants.TileSize;
@@ -485,8 +463,8 @@ public static class MazeFortressGenerator
         {
             int x0 = GetRoomInteriorLeft(rc);
             int x1 = GetRoomInteriorRight(rc);
-            // Keep 2 columns clear inside left/right walls for doorway clearance
-            if (col <= x0 + 1 || col >= x1 - 1) return true;
+            // Keep 1 column immediately inside left/right walls clear for doorway entry
+            if (col <= x0 || col >= x1) return true;
             for (int dc = -1; dc <= 1; dc++)
             {
                 if (shaftCols.Contains((rc, rr, col + dc))) return true;
@@ -494,18 +472,55 @@ public static class MazeFortressGenerator
             return false;
         }
 
-        // Collect all side dead-ends to pack extra powerup badges & medkits into rewarding vaults!
-        var powerupDeck = new Queue<PickupType>(new[]
+        void AddPickup(PickupType type, int col, int row, int rc, int rr)
+        {
+            if (GetT(col, row) != TileType.Empty) return;
+            pickupSpawns.Add(new MazePickupSpawn
+            {
+                Type = type,
+                Position = new Vector2f(col * ts + 2, row * ts + 2),
+                RoomCol = rc,
+                RoomRow = rr
+            });
+        }
+
+        void AddGroundMonster(MonsterType type, int col, int supportRow, int rc, int rr)
+        {
+            float h = type == MonsterType.HeavyGuard ? 26f : 14f;
+            monsterSpawns.Add(new MazeMonsterSpawn
+            {
+                Type = type,
+                Position = new Vector2f(col * ts, supportRow * ts - h),
+                PlatformY = supportRow * ts,
+                BonusHealth = bonusHealth,
+                RoomCol = rc,
+                RoomRow = rr
+            });
+        }
+
+        void AddAirMonster(MonsterType type, int col, int row, int rc, int rr)
+        {
+            monsterSpawns.Add(new MazeMonsterSpawn
+            {
+                Type = type,
+                Position = new Vector2f(col * ts + 1, row * ts),
+                PlatformY = 0,
+                BonusHealth = bonusHealth,
+                RoomCol = rc,
+                RoomRow = rr
+            });
+        }
+
+        var powerupCycle = new[]
         {
             PickupType.RapidFire,
             PickupType.SpreadShot,
             PickupType.PiercingPlasma,
             PickupType.HighJumpBoots,
-            PickupType.Invulnerability,
-            PickupType.SpreadShot,
-            PickupType.PiercingPlasma,
-            PickupType.RapidFire
-        });
+            PickupType.Invulnerability
+        };
+        int powerupCursor = 0;
+        PickupType NextPowerup() => powerupCycle[(powerupCursor++) % powerupCycle.Length];
 
         for (int rr = 0; rr < roomRows; rr++)
         {
@@ -526,288 +541,207 @@ public static class MazeFortressGenerator
 
                 if (isSpawn)
                 {
-                    // Clean, welcoming starter bay with an upper observation platform & starter gems
-                    int platCol = x0 + 6;
-                    for (int c = platCol; c < platCol + 6; c++)
-                    {
+                    // Welcoming starter room with overhead catwalk & gleaming starter gems
+                    for (int c = x0 + 4; c <= x0 + 9; c++)
                         if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 3, TileType.OneWayPlatform);
-                    }
-                    pickupSpawns.Add(new MazePickupSpawn
-                    {
-                        Type = PickupType.BlueGem,
-                        Position = new Vector2f((platCol + 2) * ts + 2, (floorRow - 4) * ts + 2),
-                        RoomCol = rc,
-                        RoomRow = rr
-                    });
-                    pickupSpawns.Add(new MazePickupSpawn
-                    {
-                        Type = PickupType.RedRuby,
-                        Position = new Vector2f((platCol + 4) * ts + 2, (floorRow - 4) * ts + 2),
-                        RoomCol = rc,
-                        RoomRow = rr
-                    });
+                    AddPickup(PickupType.BlueGem, x0 + 5, floorRow - 4, rc, rr);
+                    AddPickup(PickupType.RedRuby, x0 + 7, floorRow - 4, rc, rr);
+                    AddPickup(PickupType.BlueGem, x0 + 9, floorRow - 4, rc, rr);
                     continue;
                 }
 
-                // Pick one of 6 industrial room archetypes
                 int archetype = isDeadEnd ? 5 : rng.NextInt(0, 6);
                 switch (archetype)
                 {
-                    case 0: // Upper Security Catwalk + Turret Corridor
+                    case 0: // Dual-Deck Security Corridor (Twin Catwalks + Turret + Patrol + Goodie Row)
                     {
-                        int catStart = x0 + 3;
-                        int catEnd = x1 - 3;
-                        int catRow = floorRow - 3;
-                        for (int c = catStart; c <= catEnd; c++)
-                        {
-                            if (!IsColumnProtected(rc, rr, c)) SetT(c, catRow, TileType.OneWayPlatform);
-                        }
-                        int midCol = (catStart + catEnd) / 2;
-                        if (!IsColumnProtected(rc, rr, midCol))
-                        {
-                            // Mid-deck jump step crate
-                            SetT(catStart + 1, floorRow - 1, TileType.Crate);
-                        }
-                        // Ceiling turret overhead
-                        int turretCol = x0 + rng.NextInt(5, RoomWidth - 6);
-                        if (!IsColumnProtected(rc, rr, turretCol))
-                        {
-                            monsterSpawns.Add(new MazeMonsterSpawn
-                            {
-                                Type = MonsterType.CeilingTurret,
-                                Position = new Vector2f(turretCol * ts + 1, topRow * ts),
-                                PlatformY = 0,
-                                BonusHealth = bonusHealth,
-                                RoomCol = rc,
-                                RoomRow = rr
-                            });
-                        }
-                        // Patrol droid on upper catwalk or main floor
-                        monsterSpawns.Add(new MazeMonsterSpawn
-                        {
-                            Type = MonsterType.PatrolDroid,
-                            Position = new Vector2f((x0 + 8) * ts, floorRow * ts - 14f),
-                            PlatformY = floorRow * ts,
-                            BonusHealth = bonusHealth,
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
-                        break;
-                    }
-
-                    case 1: // Ventilation Crouch Duct + Stacked Crate Cache
-                    {
-                        int ductStart = x0 + 5;
-                        int ductLen = 5;
-                        bool canPlaceDuct = true;
-                        for (int c = ductStart - 1; c <= ductStart + ductLen; c++)
-                        {
-                            if (IsColumnProtected(rc, rr, c)) { canPlaceDuct = false; break; }
-                        }
-                        if (canPlaceDuct)
-                        {
-                            // Low 1-cell crouch tunnel at floor level with open upper deck above!
-                            for (int c = ductStart; c < ductStart + ductLen; c++)
-                            {
-                                SetT(c, floorRow - 2, TileType.Solid);
-                            }
-                            SetT(ductStart, floorRow - 1, TileType.Crate);
-                            // Reward hidden inside crouch duct
-                            pickupSpawns.Add(new MazePickupSpawn
-                            {
-                                Type = rng.NextBool(0.45f) ? PickupType.MedKit : PickupType.GoldCartridge,
-                                Position = new Vector2f((ductStart + 2) * ts + 2, (floorRow - 1) * ts + 2),
-                                RoomCol = rc,
-                                RoomRow = rr
-                            });
-                            // Guard patrolling on top of the duct roof
-                            monsterSpawns.Add(new MazeMonsterSpawn
-                            {
-                                Type = MonsterType.PatrolDroid,
-                                Position = new Vector2f((ductStart + 2) * ts, (floorRow - 2) * ts - 14f),
-                                PlatformY = (floorRow - 2) * ts,
-                                BonusHealth = bonusHealth,
-                                RoomCol = rc,
-                                RoomRow = rr
-                            });
-                        }
-                        break;
-                    }
-
-                    case 2: // Multi-Tier Reactor Gallery (Staggered Catwalks + Hover Drone)
-                    {
-                        for (int c = x0 + 3; c <= x0 + 8; c++)
+                        for (int c = x0 + 2; c <= x0 + 6; c++)
                             if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 3, TileType.OneWayPlatform);
-                        for (int c = x0 + 10; c <= x1 - 3; c++)
-                            if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 5, TileType.OneWayPlatform);
+                        for (int c = x0 + 8; c <= x1 - 2; c++)
+                            if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 3, TileType.OneWayPlatform);
+                        if (!IsColumnProtected(rc, rr, x0 + 7))
+                            SetT(x0 + 7, floorRow - 1, TileType.Crate);
 
-                        monsterSpawns.Add(new MazeMonsterSpawn
-                        {
-                            Type = MonsterType.HoverDrone,
-                            Position = new Vector2f((x0 + 9) * ts, (floorRow - 5) * ts),
-                            PlatformY = 0,
-                            BonusHealth = bonusHealth,
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
-                        if (rng.NextBool(0.65f))
-                        {
-                            monsterSpawns.Add(new MazeMonsterSpawn
-                            {
-                                Type = MonsterType.MechaHound,
-                                Position = new Vector2f((x0 + 7) * ts, floorRow * ts - 14f),
-                                PlatformY = floorRow * ts,
-                                BonusHealth = bonusHealth,
-                                RoomCol = rc,
-                                RoomRow = rr
-                            });
-                        }
-                        pickupSpawns.Add(new MazePickupSpawn
-                        {
-                            Type = PickupType.RedRuby,
-                            Position = new Vector2f((x0 + 12) * ts + 2, (floorRow - 6) * ts + 2),
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
+                        int turretCol = x0 + rng.NextInt(4, RoomWidth - 5);
+                        if (!IsColumnProtected(rc, rr, turretCol))
+                            AddAirMonster(MonsterType.CeilingTurret, turretCol, topRow, rc, rr);
+
+                        AddGroundMonster(MonsterType.PatrolDroid, x0 + 4, floorRow, rc, rr);
+                        if (rng.NextBool(0.60f))
+                            AddGroundMonster(MonsterType.PatrolDroid, x0 + 9, floorRow - 3, rc, rr);
+
+                        AddPickup(PickupType.BlueGem, x0 + 3, floorRow - 4, rc, rr);
+                        AddPickup(PickupType.RedRuby, x0 + 5, floorRow - 4, rc, rr);
+                        AddPickup(PickupType.BlueGem, x0 + 10, floorRow - 4, rc, rr);
+                        if (rng.NextBool(0.30f))
+                            AddPickup(PickupType.MedKit, x0 + 11, floorRow - 1, rc, rr);
                         break;
                     }
 
-                    case 3: // Hazard Spike Pit + Overhead Catwalk Bridge
+                    case 1: // Crouch Ventilation Duct + Upper Catwalk + Crate Stash
                     {
-                        int pitCol = x0 + 7;
-                        bool canPlacePit = true;
-                        for (int c = pitCol - 1; c <= pitCol + 3; c++)
-                            if (IsColumnProtected(rc, rr, c)) { canPlacePit = false; break; }
+                        int ductStart = x0 + 4;
+                        int ductLen = 4;
+                        bool canDuct = true;
+                        for (int c = ductStart - 1; c <= ductStart + ductLen; c++)
+                            if (IsColumnProtected(rc, rr, c)) { canDuct = false; break; }
 
-                        if (canPlacePit && rr < roomRows - 1)
+                        if (canDuct)
                         {
-                            // Put spikes sitting safely on floor (only 2 tiles wide so easily jumpable) + catwalk bridge above!
+                            for (int c = ductStart; c < ductStart + ductLen; c++)
+                                SetT(c, floorRow - 2, TileType.Solid);
+                            SetT(ductStart, floorRow - 1, TileType.Crate);
+
+                            // Hidden stash inside the 1-cell crouch tunnel!
+                            AddPickup(rng.NextBool(0.5f) ? PickupType.MedKit : PickupType.GoldCartridge, ductStart + 1, floorRow - 1, rc, rr);
+                            AddPickup(PickupType.RedRuby, ductStart + 2, floorRow - 1, rc, rr);
+                            AddPickup(PickupType.BlueGem, ductStart + 3, floorRow - 1, rc, rr);
+
+                            // Guard on top of the duct roof + hover drone
+                            AddGroundMonster(MonsterType.PatrolDroid, ductStart + 1, floorRow - 2, rc, rr);
+                        }
+                        else
+                        {
+                            for (int c = x0 + 3; c <= x1 - 3; c++)
+                                if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 3, TileType.OneWayPlatform);
+                            AddPickup(PickupType.GoldCartridge, x0 + 6, floorRow - 4, rc, rr);
+                            AddPickup(PickupType.BlueGem, x0 + 8, floorRow - 4, rc, rr);
+                        }
+
+                        // Overhead high shelf on right
+                        for (int c = x0 + 9; c <= x1 - 2; c++)
+                            if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 4, TileType.OneWayPlatform);
+                        AddPickup(rng.NextBool(0.28f) ? NextPowerup() : PickupType.RedRuby, x0 + 10, floorRow - 5, rc, rr);
+                        AddAirMonster(MonsterType.HoverDrone, x0 + 9, floorRow - 3, rc, rr);
+                        break;
+                    }
+
+                    case 2: // Staggered Multi-Tier Platform Gallery (3 Shelves + Hound & Drone + Gem Trail)
+                    {
+                        for (int c = x0 + 2; c <= x0 + 5; c++)
+                            if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 2, TileType.OneWayPlatform);
+                        for (int c = x0 + 6; c <= x0 + 10; c++)
+                            if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 4, TileType.OneWayPlatform);
+                        for (int c = x0 + 10; c <= x1 - 1; c++)
+                            if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 2, TileType.OneWayPlatform);
+
+                        AddAirMonster(MonsterType.HoverDrone, x0 + 6, floorRow - 3, rc, rr);
+                        AddGroundMonster(MonsterType.MechaHound, x0 + 5, floorRow, rc, rr);
+                        if (rng.NextBool(0.45f))
+                            AddAirMonster(MonsterType.CeilingTurret, x0 + 10, topRow, rc, rr);
+
+                        AddPickup(PickupType.BlueGem, x0 + 3, floorRow - 3, rc, rr);
+                        AddPickup(PickupType.RedRuby, x0 + 7, floorRow - 5, rc, rr);
+                        AddPickup(PickupType.GoldCartridge, x0 + 9, floorRow - 5, rc, rr);
+                        AddPickup(PickupType.BlueGem, x0 + 11, floorRow - 3, rc, rr);
+                        break;
+                    }
+
+                    case 3: // Hazard Spike Pit + Elevated Overpass + Crate Pile
+                    {
+                        int pitCol = x0 + 6;
+                        bool canPit = true;
+                        for (int c = pitCol - 1; c <= pitCol + 2; c++)
+                            if (IsColumnProtected(rc, rr, c)) { canPit = false; break; }
+
+                        if (canPit)
+                        {
                             SetT(pitCol, floorRow - 1, TileType.Hazard);
                             SetT(pitCol + 1, floorRow - 1, TileType.Hazard);
-                            for (int c = pitCol - 1; c <= pitCol + 2; c++)
-                                SetT(c, floorRow - 3, TileType.OneWayPlatform);
+                            for (int c = pitCol - 2; c <= pitCol + 3; c++)
+                                if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 3, TileType.OneWayPlatform);
 
-                            pickupSpawns.Add(new MazePickupSpawn
-                            {
-                                Type = PickupType.GoldCartridge,
-                                Position = new Vector2f(pitCol * ts + 2, (floorRow - 4) * ts + 2),
-                                RoomCol = rc,
-                                RoomRow = rr
-                            });
+                            AddPickup(PickupType.RedRuby, pitCol - 1, floorRow - 4, rc, rr);
+                            AddPickup(PickupType.GoldCartridge, pitCol, floorRow - 4, rc, rr);
+                            AddPickup(PickupType.RedRuby, pitCol + 1, floorRow - 4, rc, rr);
                         }
-                        monsterSpawns.Add(new MazeMonsterSpawn
+                        else
                         {
-                            Type = MonsterType.HoverDrone,
-                            Position = new Vector2f((x0 + 11) * ts, (floorRow - 4) * ts),
-                            PlatformY = 0,
-                            BonusHealth = bonusHealth,
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
+                            for (int c = x0 + 3; c <= x1 - 3; c++)
+                                if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 3, TileType.OneWayPlatform);
+                            AddPickup(PickupType.GoldCartridge, x0 + 6, floorRow - 4, rc, rr);
+                        }
+
+                        if (!IsColumnProtected(rc, rr, x0 + 2))
+                            SetT(x0 + 2, floorRow - 1, TileType.Crate);
+                        AddAirMonster(MonsterType.HoverDrone, x0 + 8, floorRow - 5, rc, rr);
+                        AddAirMonster(MonsterType.CeilingTurret, x0 + 4, topRow, rc, rr);
+                        if (rng.NextBool(0.45f))
+                            AddGroundMonster(MonsterType.PatrolDroid, x0 + 10, floorRow, rc, rr);
                         break;
                     }
 
-                    case 4: // Heavy Guard Mech Bunker + Destructible Crate Cover
+                    case 4: // Heavy Mech Bunker (Crate Barricade + Upper Deck + HeavyGuard + Support)
                     {
-                        int crateCol = x0 + 5;
-                        if (!IsColumnProtected(rc, rr, crateCol))
+                        if (!IsColumnProtected(rc, rr, x0 + 4))
                         {
-                            SetT(crateCol, floorRow - 1, TileType.Crate);
-                            SetT(crateCol, floorRow - 2, TileType.Crate);
+                            SetT(x0 + 4, floorRow - 1, TileType.Crate);
+                            SetT(x0 + 4, floorRow - 2, TileType.Crate);
                         }
-                        for (int c = x0 + 11; c <= x1 - 3; c++)
-                            if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 4, TileType.OneWayPlatform);
-
-                        monsterSpawns.Add(new MazeMonsterSpawn
-                        {
-                            Type = MonsterType.HeavyGuard,
-                            Position = new Vector2f((x0 + 11) * ts, floorRow * ts - 26f),
-                            PlatformY = floorRow * ts,
-                            BonusHealth = bonusHealth,
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
-                        pickupSpawns.Add(new MazePickupSpawn
-                        {
-                            Type = PickupType.MedKit,
-                            Position = new Vector2f((x1 - 4) * ts + 2, (floorRow - 5) * ts + 2),
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
-                        break;
-                    }
-
-                    default: // Case 5: Armory Supply Vault / Dead-End Loot Chamber (Protected by Crates & Guard!)
-                    {
-                        int vaultCol = x0 + 7;
-                        if (!IsColumnProtected(rc, rr, vaultCol))
-                        {
-                            SetT(vaultCol, floorRow - 1, TileType.Crate);
-                            SetT(vaultCol, floorRow - 2, TileType.Crate);
-                        }
-                        for (int c = x0 + 4; c <= x1 - 4; c++)
+                        for (int c = x0 + 3; c <= x1 - 2; c++)
                             if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 3, TileType.OneWayPlatform);
 
-                        // Rewarding powerup badge or MedKit inside dead-end vaults!
-                        PickupType vaultLoot = powerupDeck.Count > 0
-                            ? powerupDeck.Dequeue()
-                            : (rng.NextBool(0.5f) ? PickupType.MedKit : PickupType.GoldCartridge);
-                        pickupSpawns.Add(new MazePickupSpawn
+                        AddGroundMonster(MonsterType.HeavyGuard, x0 + 8, floorRow, rc, rr);
+                        AddGroundMonster(MonsterType.PatrolDroid, x0 + 6, floorRow - 3, rc, rr);
+                        if (rng.NextBool(0.40f))
+                            AddAirMonster(MonsterType.CeilingTurret, x0 + 10, topRow, rc, rr);
+
+                        AddPickup(PickupType.MedKit, x0 + 10, floorRow - 4, rc, rr);
+                        AddPickup(PickupType.RedRuby, x0 + 8, floorRow - 4, rc, rr);
+                        AddPickup(rng.NextBool(0.35f) ? NextPowerup() : PickupType.GoldCartridge, x0 + 4, floorRow - 4, rc, rr);
+                        break;
+                    }
+
+                    default: // Case 5: Packed Armory Vault / Treasure Chamber (Powerup + MedKit + Gems + Guard!)
+                    {
+                        if (!IsColumnProtected(rc, rr, x0 + 5))
                         {
-                            Type = vaultLoot,
-                            Position = new Vector2f((x0 + 10) * ts + 2, (floorRow - 4) * ts + 2),
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
-                        pickupSpawns.Add(new MazePickupSpawn
-                        {
-                            Type = PickupType.BlueGem,
-                            Position = new Vector2f((x0 + 8) * ts + 2, (floorRow - 4) * ts + 2),
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
+                            SetT(x0 + 5, floorRow - 1, TileType.Crate);
+                            SetT(x0 + 5, floorRow - 2, TileType.Crate);
+                        }
+                        for (int c = x0 + 2; c <= x1 - 2; c++)
+                            if (!IsColumnProtected(rc, rr, c)) SetT(c, floorRow - 3, TileType.OneWayPlatform);
+
+                        // Guaranteed juicy Powerup Badge + MedKit + Gem cluster!
+                        AddPickup(NextPowerup(), x0 + 7, floorRow - 4, rc, rr);
+                        AddPickup(PickupType.MedKit, x0 + 9, floorRow - 4, rc, rr);
+                        AddPickup(PickupType.GoldCartridge, x0 + 5, floorRow - 4, rc, rr);
+                        AddPickup(PickupType.RedRuby, x0 + 3, floorRow - 4, rc, rr);
+                        AddPickup(PickupType.BlueGem, x0 + 11, floorRow - 4, rc, rr);
+
                         if (!isKeyRoom)
                         {
-                            monsterSpawns.Add(new MazeMonsterSpawn
-                            {
-                                Type = rng.NextBool(0.5f) ? MonsterType.HeavyGuard : MonsterType.MechaHound,
-                                Position = new Vector2f((x0 + 11) * ts, floorRow * ts - (rng.NextBool(0.5f) ? 26f : 14f)),
-                                PlatformY = floorRow * ts,
-                                BonusHealth = bonusHealth,
-                                RoomCol = rc,
-                                RoomRow = rr
-                            });
+                            AddGroundMonster(rng.NextBool(0.55f) ? MonsterType.HeavyGuard : MonsterType.MechaHound, x0 + 8, floorRow, rc, rr);
+                            AddAirMonster(MonsterType.HoverDrone, x0 + 4, floorRow - 5, rc, rr);
+                        }
+                        else
+                        {
+                            // Guard keycard rooms with an overhead drone or turret
+                            AddAirMonster(MonsterType.HoverDrone, x0 + 9, floorRow - 5, rc, rr);
                         }
                         break;
                     }
                 }
 
-                // Sprinkle ambient collectibles so every hallway feels alive & rewarding
-                if (rng.NextBool(0.75f))
+                // Ambient bonus goodie along floor so every corridor feels lively & rewarding
+                if (rng.NextBool(0.85f))
                 {
-                    int gemCol = x0 + rng.NextInt(4, RoomWidth - 5);
-                    if (GetT(gemCol, floorRow - 1) == TileType.Empty)
-                    {
-                        pickupSpawns.Add(new MazePickupSpawn
-                        {
-                            Type = rng.NextBool(0.25f) ? PickupType.MedKit : (rng.NextBool(0.5f) ? PickupType.RedRuby : PickupType.BlueGem),
-                            Position = new Vector2f(gemCol * ts + 2, (floorRow - 1) * ts + 2),
-                            RoomCol = rc,
-                            RoomRow = rr
-                        });
-                    }
+                    int bonusCol = x0 + rng.NextInt(2, RoomWidth - 3);
+                    PickupType bonusType = rng.NextBool(0.18f)
+                        ? PickupType.MedKit
+                        : (rng.NextBool(0.45f) ? PickupType.RedRuby : PickupType.BlueGem);
+                    AddPickup(bonusType, bonusCol, floorRow - 1, rc, rr);
                 }
             }
         }
 
-        // 11. Place the 3 Color-Coded Keycards cleanly on solid floor pedestals in their target rooms
+        // 11. Place the 3 Color-Coded Keycards cleanly on floor pedestals in their target rooms
         Vector2f PlaceKeycard(PickupType keyType, (int C, int R) room)
         {
             int x0 = GetRoomInteriorLeft(room.C);
             int floorRow = GetRoomFloorRow(room.R);
             int keyCol = x0 + RoomWidth / 2;
 
-            // Ensure clear standing tiles around keycard pedestal
             for (int c = keyCol - 1; c <= keyCol + 1; c++)
             {
                 if (GetT(c, floorRow - 1) is TileType.Crate or TileType.Hazard or TileType.Solid)
@@ -817,6 +751,16 @@ public static class MazeFortressGenerator
             }
 
             var pos = new Vector2f(keyCol * ts + 2, (floorRow - 1) * ts + 2);
+            // Clear any non-keycard pickup right on top of the keycard pedestal
+            for (int i = pickupSpawns.Count - 1; i >= 0; i--)
+            {
+                if (MathF.Abs(pickupSpawns[i].Position.X - pos.X) < 14f &&
+                    MathF.Abs(pickupSpawns[i].Position.Y - pos.Y) < 14f)
+                {
+                    pickupSpawns.RemoveAt(i);
+                }
+            }
+
             pickupSpawns.Add(new MazePickupSpawn
             {
                 Type = keyType,
@@ -831,23 +775,35 @@ public static class MazeFortressGenerator
         Vector2f greenKeyPos = PlaceKeycard(PickupType.KeycardGreen, greenKeyRoom);
         Vector2f blueKeyPos = PlaceKeycard(PickupType.KeycardBlue, blueKeyRoom);
 
-        // Fix any monster spawn whose Y didn't match its final type height & prune any overlapping/solid-clipped spawns
+        // 12. Spawn hygiene pass: deduplicate close pickups, snap monster heights, prune solid-clipped/overlapping monsters
         for (int i = pickupSpawns.Count - 1; i >= 0; i--)
         {
             var p = pickupSpawns[i];
             if (p.Type is PickupType.KeycardRed or PickupType.KeycardGreen or PickupType.KeycardBlue) continue;
             int pc = (int)MathF.Floor((p.Position.X + PickupItem.Width * 0.5f) / ts);
             int pr = (int)MathF.Floor((p.Position.Y + PickupItem.Height * 0.5f) / ts);
-            if (AabbCollisionResolver.IsSolid(GetT(pc, pr)))
+            if (AabbCollisionResolver.IsSolid(GetT(pc, pr)) || GetT(pc, pr) == TileType.Hazard)
             {
                 pickupSpawns.RemoveAt(i);
+                continue;
             }
+            bool dup = false;
+            for (int j = 0; j < i; j++)
+            {
+                if (MathF.Abs(pickupSpawns[j].Position.X - p.Position.X) < 12f &&
+                    MathF.Abs(pickupSpawns[j].Position.Y - p.Position.Y) < 12f)
+                {
+                    dup = true;
+                    break;
+                }
+            }
+            if (dup) pickupSpawns.RemoveAt(i);
         }
 
         for (int i = monsterSpawns.Count - 1; i >= 0; i--)
         {
             var ms = monsterSpawns[i];
-            float mh = ms.Type == MonsterType.HeavyGuard ? 26f : (ms.Type == MonsterType.HoverDrone || ms.Type == MonsterType.CeilingTurret ? 12f : 14f);
+            float mh = ms.Type == MonsterType.HeavyGuard ? 26f : (ms.Type is MonsterType.HoverDrone or MonsterType.CeilingTurret ? 12f : 14f);
             float mw = ms.Type == MonsterType.MechaHound ? 24f : (ms.Type == MonsterType.HeavyGuard ? 16f : 14f);
             if (ms.PlatformY > 0)
             {
@@ -855,40 +811,51 @@ public static class MazeFortressGenerator
                 monsterSpawns[i] = ms;
             }
 
-            // Ensure monster never spawns embedded in a solid/crate/door tile
             int minC = (int)MathF.Floor((ms.Position.X + 1f) / ts);
             int maxC = (int)MathF.Floor((ms.Position.X + mw - 1f) / ts);
             int minR = (int)MathF.Floor((ms.Position.Y + 1f) / ts);
             int maxR = (int)MathF.Floor((ms.Position.Y + mh - 1f) / ts);
-            bool clippedSolid = false;
-            for (int c = minC; c <= maxC && !clippedSolid; c++)
+            bool clipped = false;
+            for (int c = minC; c <= maxC && !clipped; c++)
             {
                 for (int r = minR; r <= maxR; r++)
                 {
-                    if (AabbCollisionResolver.IsSolid(GetT(c, r))) { clippedSolid = true; break; }
+                    TileType tt = GetT(c, r);
+                    if (AabbCollisionResolver.IsSolid(tt) || tt == TileType.Hazard) { clipped = true; break; }
                 }
             }
 
-            // Ensure monster never spawns overlapping a pickup
-            bool overlapsPickup = false;
-            for (int p = 0; p < pickupSpawns.Count && !clippedSolid; p++)
+            // For ground monsters, verify they actually have walkable support under them
+            if (!clipped && ms.PlatformY > 0)
             {
-                if (MathF.Abs(ms.Position.X - pickupSpawns[p].Position.X) < 28f &&
-                    MathF.Abs(ms.Position.Y - pickupSpawns[p].Position.Y) < 20f)
+                int footRow = (int)MathF.Floor((ms.PlatformY + 1f) / ts);
+                int midC = (int)MathF.Floor((ms.Position.X + mw * 0.5f) / ts);
+                TileType support = GetT(midC, footRow);
+                if (!AabbCollisionResolver.IsSolid(support) && support != TileType.OneWayPlatform)
+                {
+                    clipped = true;
+                }
+            }
+
+            bool overlapsPickup = false;
+            for (int p = 0; p < pickupSpawns.Count && !clipped; p++)
+            {
+                if (MathF.Abs(ms.Position.X - pickupSpawns[p].Position.X) < 18f &&
+                    MathF.Abs(ms.Position.Y - pickupSpawns[p].Position.Y) < 14f)
                 {
                     overlapsPickup = true;
                     break;
                 }
             }
 
-            if (clippedSolid || overlapsPickup)
+            if (clipped || overlapsPickup)
             {
                 monsterSpawns.RemoveAt(i);
             }
         }
 
-        // 12. Compute Spawn Position & Boss Chamber descriptor
-        int spawnCol = GetRoomInteriorLeft(spawnRc) + 3;
+        // 13. Compute Spawn Position & Boss Chamber descriptor
+        int spawnCol = GetRoomInteriorLeft(spawnRc) + 2;
         int spawnFloorRow = GetRoomFloorRow(spawnRr);
         SetT(spawnCol, spawnFloorRow - 1, TileType.Empty);
         SetT(spawnCol, spawnFloorRow - 2, TileType.Empty);
@@ -931,8 +898,7 @@ public static class MazeFortressGenerator
 
     /// <summary>
     /// Tile-level progression BFS verifier: proves that starting from Spawn with zero keycards,
-    /// the player can physically reach Red Key -> Green Key -> Blue Key -> Boss Hangar interior
-    /// (shooting crates and climbing ladders, never passing through a locked door without its keycard).
+    /// the player can physically reach Red Key -> Green Key -> Blue Key -> Boss Hangar interior.
     /// </summary>
     public static bool VerifySolvability(MazeStageState maze, out string failureReason)
     {
@@ -951,8 +917,8 @@ public static class MazeFortressGenerator
                 TileType.Empty => true,
                 TileType.OneWayPlatform => true,
                 TileType.Ladder => true,
-                TileType.Crate => true, // Shootable!
-                TileType.Hazard => true, // Jumpable 2-tile pit with catwalk above
+                TileType.Crate => true,
+                TileType.Hazard => true,
                 TileType.DoorRed => hasRed,
                 TileType.DoorGreen => hasGreen,
                 TileType.DoorBlue => hasBlue,

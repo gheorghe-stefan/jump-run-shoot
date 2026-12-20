@@ -62,6 +62,7 @@ public class V0742PolishAndSkyObstaclesTests
             for (int r = 18; r < 24; r++) engine.Grid.SetTile(c, r, TileType.Empty);
             engine.Grid.SetTile(c, 24, TileType.Solid);
         }
+        engine.ActiveMaze?.MonsterSpawns.Clear();
         for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
         engine.Player.Position = new Vector2f(4 * ts, 24 * ts - 24f);
         engine.Player.IsGrounded = true;

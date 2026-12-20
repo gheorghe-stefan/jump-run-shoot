@@ -192,7 +192,7 @@ public sealed class GameEngine
     // Pre-allocated combat pools (Zero heap allocation during gameplay)
     public readonly Projectile[] Projectiles = new Projectile[128];
     public readonly MonsterEntity[] Monsters = new MonsterEntity[64];
-    public readonly PickupItem[] Pickups = new PickupItem[64];
+    public readonly PickupItem[] Pickups = new PickupItem[160];
     public readonly DeathEffect[] DeathEffects = new DeathEffect[32];
     public BossEntity ActiveBoss { get; } = new();
     public int CurrentStage { get; private set; } = 1;
@@ -549,22 +549,28 @@ public sealed class GameEngine
             _activeMazeMonsterIndices.Add(idx);
         }
 
-        // 4. Materialize uncollected pickups (including Red/Green/Blue Keycards!) inside active neighborhood
-        for (int idx = 0; idx < ActiveMaze.PickupSpawns.Count; idx++)
+        // 4. Materialize uncollected pickups inside active neighborhood (Keycards ALWAYS prioritized first!)
+        for (int pass = 0; pass < 2; pass++)
         {
-            var sp = ActiveMaze.PickupSpawns[idx];
-            if (sp.Collected || _activeMazePickupIndices.Contains(idx)) continue;
-            if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius) continue;
-
-            int freeSlot = -1;
-            for (int p = 0; p < Pickups.Length; p++)
+            bool keycardsOnly = pass == 0;
+            for (int idx = 0; idx < ActiveMaze.PickupSpawns.Count; idx++)
             {
-                if (!Pickups[p].IsActive) { freeSlot = p; break; }
-            }
-            if (freeSlot < 0) break;
+                var sp = ActiveMaze.PickupSpawns[idx];
+                bool isKey = sp.Type is PickupType.KeycardRed or PickupType.KeycardGreen or PickupType.KeycardBlue;
+                if (isKey != keycardsOnly) continue;
+                if (sp.Collected || _activeMazePickupIndices.Contains(idx)) continue;
+                if (Math.Abs(sp.RoomCol - playerRc) > activeRoomRadius || Math.Abs(sp.RoomRow - playerRr) > activeRoomRadius) continue;
 
-            Pickups[freeSlot].Spawn(sp.Type, sp.Position, mazeSpawnIndex: idx);
-            _activeMazePickupIndices.Add(idx);
+                int freeSlot = -1;
+                for (int p = 0; p < Pickups.Length; p++)
+                {
+                    if (!Pickups[p].IsActive) { freeSlot = p; break; }
+                }
+                if (freeSlot < 0) break;
+
+                Pickups[freeSlot].Spawn(sp.Type, sp.Position, mazeSpawnIndex: idx);
+                _activeMazePickupIndices.Add(idx);
+            }
         }
     }
 

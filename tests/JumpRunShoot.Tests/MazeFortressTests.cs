@@ -22,13 +22,20 @@ public class MazeFortressTests
         Assert.True(engine.Grid.IsFiniteMaze);
         Assert.Equal(1, engine.CurrentStage);
 
-        // Stage 1 is a big 6x5 = 30-room fortress (122x52 tiles)
-        Assert.Equal(6, engine.ActiveMaze!.RoomCols);
-        Assert.Equal(5, engine.ActiveMaze.RoomRows);
+        // Stage 1 is a dense 8x7 = 56-room fortress (122x51 tiles) packed with platforms, monsters & goodies
+        Assert.Equal(8, engine.ActiveMaze!.RoomCols);
+        Assert.Equal(7, engine.ActiveMaze.RoomRows);
         Assert.Equal(122, engine.ActiveMaze.WidthTiles);
-        Assert.Equal(52, engine.ActiveMaze.HeightTiles);
-        Assert.True(engine.ActiveMaze.ShootableCrateDoorCount >= 1,
-            "Fortress must include shootable stacked-box doors.");
+        Assert.Equal(51, engine.ActiveMaze.HeightTiles);
+        Assert.True(engine.ActiveMaze.ShootableCrateDoorCount >= 4,
+            "Fortress must include abundant shootable stacked-box doors.");
+
+        int platformTileCount = 0;
+        for (int i = 0; i < engine.ActiveMaze.Tiles.Length; i++)
+            if (engine.ActiveMaze.Tiles[i] == TileType.OneWayPlatform) platformTileCount++;
+        Assert.True(platformTileCount >= 180, $"Dense rooms should pack abundant catwalk platforms (found {platformTileCount}).");
+        Assert.True(engine.ActiveMaze.MonsterSpawns.Count >= 55, $"Dense rooms should pack abundant monsters (found {engine.ActiveMaze.MonsterSpawns.Count}).");
+        Assert.True(engine.ActiveMaze.PickupSpawns.Count >= 120, $"Dense rooms should pack abundant goodies (found {engine.ActiveMaze.PickupSpawns.Count}).");
 
         // All other 5 themes keep classic horizontal scrolling for now
         for (int themeIdx = 1; themeIdx < ThemeRegistry.AllThemes.Length; themeIdx++)
@@ -221,9 +228,9 @@ public class MazeFortressTests
         Assert.Equal(0f, engine.StageClearTransitionTimer);
         Assert.NotNull(engine.ActiveMaze);
         Assert.Equal(2, engine.ActiveMaze!.StageNumber);
-        Assert.Equal(7, engine.ActiveMaze.RoomCols);
-        Assert.Equal(5, engine.ActiveMaze.RoomRows);
-        Assert.Equal(142, engine.ActiveMaze.WidthTiles);
+        Assert.Equal(9, engine.ActiveMaze.RoomCols);
+        Assert.Equal(7, engine.ActiveMaze.RoomRows);
+        Assert.Equal(137, engine.ActiveMaze.WidthTiles);
         Assert.True(engine.Player.HasSpreadShot, "Active powerups must carry over into Stage 2.");
         Assert.False(engine.Player.HasRedKeycard, "Keycards must reset for Stage 2's fresh fortress.");
         Assert.False(engine.Player.HasGreenKeycard);

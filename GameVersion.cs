@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.8.0";
-    public const string BuildTag = "Duke Mode Procedural Multi-Floor Tech-Fortress Maze Stages with 3-Color Keycards, Shootable Crate Doors & Boss Hangars";
+    public const string Version = "0.8.1";
+    public const string BuildTag = "Tighter 15x7 Duke Maze rooms (56-80 rooms/stage) packed with more platforms, monsters, and goodies";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";
