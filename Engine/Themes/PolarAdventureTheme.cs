@@ -13,6 +13,7 @@ public sealed class PolarAdventureTheme : SpriteThemeBase
 {
     public const string ThemeIdentifier = "polar";
     public override string BgmTrack => "audio/bgm_polar.wav";
+    public override bool UsesMazeStages => false;
 
     private static readonly Lazy<ThemeAssetPack> _assets = new(LoadOrBakeAssets);
     public override ThemeAssetPack Assets => _assets.Value;

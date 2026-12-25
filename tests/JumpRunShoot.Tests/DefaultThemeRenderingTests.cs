@@ -437,7 +437,8 @@ public class DefaultThemeRenderingTests
     public void GameEngine_CycleAndSetTheme_SwapsVisualsWithoutAlteringGameplayState()
     {
         var engine = new GameEngine("THEME_TEST");
-        engine.SetTheme(1); // Start on horizontal theme (Forest) to verify horizontal theme swap keeps exact X & Score
+        engine.SetHorizontalEndlessMode();
+        engine.SetTheme(1); // Start on horizontal mode to verify visual theme swap keeps exact X & Score
         float initialPlayerX = engine.Player.Position.X;
         int initialScore = engine.Player.Score;
         string firstTheme = engine.CurrentTheme.Name;

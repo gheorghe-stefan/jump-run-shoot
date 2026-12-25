@@ -27,6 +27,10 @@
                     <option value="@i">@ThemeRegistry.AllThemes[i].Name</option>
                 }
             </select>
+            @if (_engine?.CurrentTheme.UsesMazeStages == true)
+            {
+                <button class="retro-btn btn-reset" @onclick="ResetStageProgress" title="Reset saved stage and score for this theme">RESET</button>
+            }
             <label for="seedInput">WORLD SEED:</label>
             <input id="seedInput" type="text" @bind="InputSeed" @bind:event="oninput" @onkeydown="OnSeedInputKeyDown" maxlength="24" placeholder="FOO" title="Type a seed and press Enter to apply" />
             <button class="retro-btn" @onclick="RandomizeSeed">RANDOM</button>
@@ -97,6 +101,7 @@
                     <li><kbd>Shift</kbd> : Run faster</li>
                     <li><kbd>Ctrl</kbd> : Jump (<kbd>&darr;</kbd> + <kbd>Ctrl</kbd> drop through platform)</li>
                     <li><kbd>Alt</kbd> : Shoot</li>
+                    <li><kbd>Tab</kbd> : Mini-Map (staged themes)</li>
                     <li><kbd>P</kbd> : Pause / Resume</li>
                     <li><kbd>S</kbd> / <kbd>M</kbd> : Toggle Sound Effects / Music</li>
                 </ul>
@@ -125,6 +130,12 @@
         public int Rank { get; set; }
         public bool IsNewHigh { get; set; }
         public List<HighScoreEntry> Scores { get; set; } = new();
+    }
+
+    public sealed class StageProgressDto
+    {
+        public int Stage { get; set; } = 1;
+        public int Score { get; set; } = 0;
     }
 
     public bool IsFullscreen { get; set; } = false;
@@ -160,6 +171,7 @@
 
     private List<HighScoreEntry> _highScores = new();
     private bool _recordedGameOverScore = false;
+    private int _lastSyncedCheckpointVersion = -1;
     private ParsedLaunchQuery _parsedLaunchQuery;
     public bool IsMusicPlaying { get; set; } = false;
     public bool IsSoundEnabled { get; set; } = true;
@@ -198,6 +210,17 @@
                     string lastTheme = await JSRuntime.InvokeAsync<string>("gameInterop.getLastTheme");
                     var (resolvedSeed, resolvedThemeIndex) = LaunchParameters.ResolveStartupState(_parsedLaunchQuery, lastSeed, lastTheme);
 
+                    // Load per-theme saved stage-start checkpoints for all staged themes before entering the active theme
+                    for (int t = 0; t < ThemeRegistry.AllThemes.Length; t++)
+                    {
+                        if (!ThemeRegistry.AllThemes[t].UsesMazeStages) continue;
+                        var savedProg = await JSRuntime.InvokeAsync<StageProgressDto>("gameInterop.getStageProgress", ThemeRegistry.GetSlug(t));
+                        if (savedProg != null && (savedProg.Stage > 1 || savedProg.Score > 0))
+                        {
+                            _engine.LoadThemeCheckpoint(t, savedProg.Stage, savedProg.Score);
+                        }
+                    }
+
                     if (_engine.CurrentThemeIndex != resolvedThemeIndex)
                     {
                         _engine.SetTheme(resolvedThemeIndex);
@@ -207,6 +230,11 @@
                         InputSeed = resolvedSeed;
                         _engine.Restart(InputSeed);
                     }
+                    else if (_engine.CurrentTheme.UsesMazeStages)
+                    {
+                        _engine.ApplySavedCheckpointForCurrentTheme();
+                    }
+                    _lastSyncedCheckpointVersion = _engine.StageCheckpointVersion;
 
                     // Persist active seed & theme so explicit query parameters overwrite localStorage
                     // and subsequent param-free local reloads restore the last played combo.
@@ -297,6 +325,17 @@
         else if (!_engine.IsGameOver && _recordedGameOverScore)
         {
             _recordedGameOverScore = false;
+        }
+
+        if (_engine.StageCheckpointVersion != _lastSyncedCheckpointVersion)
+        {
+            _lastSyncedCheckpointVersion = _engine.StageCheckpointVersion;
+            if (!_engine.IsDemoMode && _engine.CurrentTheme.UsesMazeStages)
+            {
+                var cp = _engine.GetThemeCheckpoint(_engine.CurrentThemeIndex);
+                string themeSlug = ThemeRegistry.GetSlug(_engine.CurrentThemeIndex);
+                _ = JSRuntime.InvokeVoidAsync("gameInterop.saveStageProgress", themeSlug, cp.Stage, cp.Score);
+            }
         }
 
         int audioFlags = _engine.ConsumeAudioFlags();
@@ -423,6 +462,10 @@
         if (int.TryParse(e.Value?.ToString(), out int themeIdx))
         {
             _engine?.SetTheme(themeIdx);
+            if (_engine != null)
+            {
+                _lastSyncedCheckpointVersion = _engine.StageCheckpointVersion;
+            }
             string activeSeed = _engine?.CurrentSeed ?? InputSeed;
             string activeThemeSlug = ThemeRegistry.GetSlug(SelectedThemeIndex);
             await JSRuntime.InvokeVoidAsync("gameInterop.setTheme", CurrentThemeName);
@@ -430,7 +473,20 @@
             await JSRuntime.InvokeVoidAsync("gameInterop.updateUrlParams", activeSeed, activeThemeSlug);
             await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
             ShowNotification($"Switched visual theme to '{CurrentThemeName}'!");
+            StateHasChanged();
         }
+    }
+
+    private async Task ResetStageProgress()
+    {
+        if (_engine == null) return;
+        string activeThemeSlug = ThemeRegistry.GetSlug(_engine.CurrentThemeIndex);
+        await JSRuntime.InvokeVoidAsync("gameInterop.clearStageProgress", activeThemeSlug);
+        _engine.ResetCurrentThemeProgress();
+        _lastSyncedCheckpointVersion = _engine.StageCheckpointVersion;
+        await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
+        ShowNotification($"Progress reset for '{CurrentThemeName}' (Stage 1 / Score 0).");
+        StateHasChanged();
     }
 
     private void ShowNotification(string msg)

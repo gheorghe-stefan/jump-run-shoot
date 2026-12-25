@@ -863,6 +863,15 @@ public static class MazeFortressGenerator
             }
         }
 
+        // 12b. Reduce overall maze monster population by ~20% deterministically (keep 80% of valid spawns)
+        for (int i = monsterSpawns.Count - 1; i >= 0; i--)
+        {
+            if (rng.NextFloat() < 0.20f)
+            {
+                monsterSpawns.RemoveAt(i);
+            }
+        }
+
         // 13. Compute Spawn Position & Boss Chamber descriptor
         int spawnCol = GetRoomInteriorLeft(spawnRc) + 2;
         int spawnFloorRow = GetRoomFloorRow(spawnRr);

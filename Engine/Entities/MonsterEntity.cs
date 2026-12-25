@@ -441,27 +441,17 @@ public sealed class MonsterEntity
                     shootDamage = 1;
                     shootPos = new Vector2f(Facing == Direction.Right ? Position.X + Width + 2 : Position.X - 6, Position.Y + 4);
 
-                    if (playerInRange && MathF.Abs(dyP) > 14.0f)
-                    {
-                        // Aimed diagonal bolt straight toward the player!
-                        float dist = MathF.Sqrt(dxP * dxP + dyP * dyP);
-                        float aimSpeed = 215.0f;
-                        shootVel = new Vector2f((dxP / dist) * aimSpeed, (dyP / dist) * aimSpeed);
-                    }
-                    else
-                    {
-                        float hSpeed = aggressiveShooters ? 215.0f : 200.0f;
-                        shootVel = new Vector2f(Facing == Direction.Right ? hSpeed : -hSpeed, 0);
-                    }
+                    // Monsters strictly fire horizontally (no diagonal monster shots)
+                    float hSpeed = aggressiveShooters ? 215.0f : 200.0f;
+                    shootVel = new Vector2f(Facing == Direction.Right ? hSpeed : -hSpeed, 0);
                 }
                 break;
             }
 
             case MonsterType.CeilingTurret:
             {
-                // Stationary ceiling turret: faces toward player X and fires aggressively downward (angled toward nearby players!)
+                // Stationary ceiling turret: faces toward player X and fires straight downward (no diagonal shots)
                 float dxP = (playerPos.X + 8.0f) - (Position.X + Width * 0.5f);
-                float dyP = (playerPos.Y + 10.0f) - (Position.Y + Height);
                 Facing = dxP >= 0 ? Direction.Right : Direction.Left;
 
                 ActionTimer -= dt;
@@ -471,18 +461,7 @@ public sealed class MonsterEntity
                     wantsShoot = true;
                     shootDamage = 1;
                     shootPos = new Vector2f(Position.X + Width * 0.5f - 2.0f, Position.Y + Height + 2.0f);
-
-                    if (aggressiveShooters && dyP > 16.0f && MathF.Abs(dxP) < 130.0f)
-                    {
-                        // Aim downward cone (up to +-35 degrees) toward the player below!
-                        float angle = Math.Clamp(MathF.Atan2(dxP, dyP), -0.61f, 0.61f);
-                        float turretSpeed = 190.0f;
-                        shootVel = new Vector2f(MathF.Sin(angle) * turretSpeed, MathF.Cos(angle) * turretSpeed);
-                    }
-                    else
-                    {
-                        shootVel = new Vector2f(0, aggressiveShooters ? 185.0f : 160.0f);
-                    }
+                    shootVel = new Vector2f(0, aggressiveShooters ? 185.0f : 160.0f);
                 }
                 break;
             }

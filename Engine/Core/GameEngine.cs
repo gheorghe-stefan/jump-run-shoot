@@ -26,6 +26,8 @@ public sealed class GameEngine
 
     public MazeStageState? ActiveMaze { get; private set; }
     public bool IsMazeModeActive => ActiveMaze != null;
+    public bool IsMinimapOpen { get; private set; }
+    public float MinimapPulseTimer { get; private set; }
     public bool ForceHorizontalEndlessMode { get; private set; }
     public float StageClearTransitionTimer { get; private set; }
     public float ShockwaveTimer { get; private set; }
@@ -34,6 +36,56 @@ public sealed class GameEngine
     private float _lockedDoorNotifyCooldown;
     private readonly HashSet<int> _activeMazeMonsterIndices = new();
     private readonly HashSet<int> _activeMazePickupIndices = new();
+
+    public readonly record struct StageCheckpoint(int Stage, int Score);
+    private readonly Dictionary<int, StageCheckpoint> _stageCheckpoints = new();
+    public int StageCheckpointVersion { get; private set; }
+
+    public StageCheckpoint GetThemeCheckpoint(int themeIndex) =>
+        _stageCheckpoints.TryGetValue(themeIndex, out var cp) ? cp : new StageCheckpoint(1, 0);
+
+    public void LoadThemeCheckpoint(int themeIndex, int stage, int score)
+    {
+        if (themeIndex < 0 || themeIndex >= ThemeRegistry.AllThemes.Length) return;
+        if (!ThemeRegistry.AllThemes[themeIndex].UsesMazeStages) return;
+        _stageCheckpoints[themeIndex] = new StageCheckpoint(Math.Max(1, stage), Math.Max(0, score));
+    }
+
+    public void ApplySavedCheckpointForCurrentTheme()
+    {
+        if (!CurrentTheme.UsesMazeStages || IsDemoMode || ForceHorizontalEndlessMode) return;
+        var cp = GetThemeCheckpoint(CurrentThemeIndex);
+        IsGameOver = false;
+        IsPaused = false;
+        IsMinimapOpen = false;
+        EnterMazeStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
+    }
+
+    public void ResetCurrentThemeProgress()
+    {
+        _stageCheckpoints.Remove(CurrentThemeIndex);
+        StageCheckpointVersion++;
+        IsMinimapOpen = false;
+        IsPaused = false;
+        IsGameOver = false;
+        DeathMessage = string.Empty;
+        Restart(CurrentSeed);
+        if (IsMazeModeActive)
+        {
+            ShowNotification("PROGRESS RESET: STAGE 1", 2.4f, EgaColorIndex.BrightCyan);
+        }
+    }
+
+    private void SaveCurrentThemeStageCheckpoint(int stage, int score)
+    {
+        if (!CurrentTheme.UsesMazeStages || IsDemoMode || ForceHorizontalEndlessMode) return;
+        var next = new StageCheckpoint(Math.Max(1, stage), Math.Max(0, score));
+        if (!_stageCheckpoints.TryGetValue(CurrentThemeIndex, out var existing) || existing != next)
+        {
+            _stageCheckpoints[CurrentThemeIndex] = next;
+            StageCheckpointVersion++;
+        }
+    }
 
     /// <summary>
     /// Switches the engine into classic endless horizontal WorldGenerator chunk streaming mode
@@ -92,8 +144,10 @@ public sealed class GameEngine
     public void SetTheme(int themeIndex)
     {
         if (themeIndex < 0 || themeIndex >= ThemeRegistry.AllThemes.Length) return;
+        int prevThemeIndex = CurrentThemeIndex;
         CurrentThemeIndex = themeIndex;
         CurrentTheme = ThemeRegistry.AllThemes[CurrentThemeIndex];
+        IsMinimapOpen = false;
         if (CurrentTheme.ZeroGravity)
         {
             Player.IsFlying = true;
@@ -128,13 +182,19 @@ public sealed class GameEngine
         SyncBossToCurrentTheme();
 
         bool wantsMaze = CurrentTheme.UsesMazeStages && !IsDemoMode && !ForceHorizontalEndlessMode;
-        if (wantsMaze && !IsMazeModeActive)
+        if (wantsMaze)
         {
-            EnterMazeStage(CurrentStage, preservePlayerProgress: true);
+            if (!IsMazeModeActive || prevThemeIndex != themeIndex)
+            {
+                var cp = GetThemeCheckpoint(themeIndex);
+                IsPaused = false;
+                IsGameOver = false;
+                EnterMazeStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
+            }
         }
-        else if (!wantsMaze && IsMazeModeActive)
+        else if (IsMazeModeActive)
         {
-            ExitMazeModeToHorizontal(preservePlayerProgress: true);
+            ExitMazeModeToHorizontal(preservePlayerProgress: false);
         }
 
         ShowNotification($"THEME: {CurrentTheme.Name.ToUpperInvariant()}", 2.0f, EgaColorIndex.BrightCyan);
@@ -274,6 +334,7 @@ public sealed class GameEngine
     {
         if (IsGameOver) return;
         IsGameOver = true;
+        IsMinimapOpen = false;
         DeathMessage = message;
         ActiveNotification.Timer = 0f;
         TriggerAudio(AudioEvent.PlayerDie);
@@ -389,13 +450,15 @@ public sealed class GameEngine
         CurrentStage = 1;
         ActiveBoss.Reset();
         IsPaused = false;
+        IsMinimapOpen = false;
         IsGameOver = false;
         DeathMessage = string.Empty;
         PendingAudioFlags = 0;
 
         if (CurrentTheme.UsesMazeStages && !IsDemoMode && !ForceHorizontalEndlessMode)
         {
-            EnterMazeStage(1, preservePlayerProgress: false);
+            var cp = GetThemeCheckpoint(CurrentThemeIndex);
+            EnterMazeStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
             return;
         }
 
@@ -417,12 +480,14 @@ public sealed class GameEngine
 
     /// <summary>
     /// Generates and loads a bounded multi-floor Tech-Fortress Maze Stage (Stage 1, 2, 3...)
-    /// with 3-color Keycards, stacked shootable crate doors, and a 2x2 Boss Hangar.
+    /// with 3-color Keycards, stacked shootable crate doors, and a 2x3 Boss Hangar.
+    /// Automatically records the stage-start checkpoint (Stage + Score) for the current theme.
     /// </summary>
-    public void EnterMazeStage(int stageNumber, bool preservePlayerProgress)
+    public void EnterMazeStage(int stageNumber, bool preservePlayerProgress, int? checkpointScore = null)
     {
         int stage = Math.Max(1, stageNumber);
         CurrentStage = stage;
+        IsMinimapOpen = false;
         ActiveMaze = MazeFortressGenerator.Generate(CurrentSeed, stage, isZeroGravity: CurrentTheme.ZeroGravity);
         Grid.LoadFiniteGrid(ActiveMaze.WidthTiles, ActiveMaze.HeightTiles, ActiveMaze.Tiles);
 
@@ -454,6 +519,13 @@ public sealed class GameEngine
             Player.Reset(ActiveMaze.SpawnPosition);
         }
 
+        if (checkpointScore.HasValue)
+        {
+            Player.Score = Math.Max(0, checkpointScore.Value);
+        }
+
+        SaveCurrentThemeStageCheckpoint(stage, Player.Score);
+
         Player.IsFlying = CurrentTheme.ZeroGravity || (CheatsEnabled && IsFlightCheatActive);
         Player.IsCompactFlight = CurrentTheme.ZeroGravity;
         SyncThemeMetamorphosis(triggerTransitionAnimation: false);
@@ -474,12 +546,19 @@ public sealed class GameEngine
     private void ExitMazeModeToHorizontal(bool preservePlayerProgress)
     {
         ActiveMaze = null;
+        IsMinimapOpen = false;
         Grid.ClearFiniteGrid();
         _populatedChunks.Clear();
         _activeMazeMonsterIndices.Clear();
         _activeMazePickupIndices.Clear();
         StageClearTransitionTimer = 0f;
         ActiveBoss.Reset();
+        if (!preservePlayerProgress)
+        {
+            CurrentStage = 1;
+            IsPaused = false;
+            IsGameOver = false;
+        }
 
         for (int i = 0; i < Projectiles.Length; i++) Projectiles[i].IsActive = false;
         for (int i = 0; i < Monsters.Length; i++) Monsters[i].IsActive = false;
@@ -832,11 +911,12 @@ public sealed class GameEngine
         int ceilingSpotIndex = 0;
         var usedCeilingCols = new System.Collections.Generic.List<(int Col, int Row)>();
 
-        // 1. Deterministic Monsters with linear horizontal difficulty scaling
+        // 1. Deterministic Monsters with linear horizontal difficulty scaling (20% reduced density)
         // As player advances horizontally, monster count, threat types, and durability scale up linearly
         int minMonsters = Math.Clamp(1 + chunkIndex / 3, 1, 8);
         int maxMonsters = Math.Clamp(2 + (chunkIndex * 2) / 3, 2, 14);
-        int monsterCount = rng.NextInt(minMonsters, maxMonsters + 1);
+        int rawMonsterCount = rng.NextInt(minMonsters, maxMonsters + 1);
+        int monsterCount = Math.Max(1, (int)MathF.Round(rawMonsterCount * 0.80f));
 
         float turretChance = Math.Clamp(0.20f + chunkIndex * 0.025f, 0.20f, 0.50f);
         float heavyGuardThreshold = Math.Clamp(0.05f + chunkIndex * 0.035f, 0.05f, 0.40f);
@@ -975,7 +1055,7 @@ public sealed class GameEngine
         if (chunkIndex >= 2)
         {
             var skyRng = new DeterministicRandom($"{CurrentSeed}:SKY_DRONES:{chunkIndex}");
-            if (skyRng.NextBool(0.65f))
+            if (skyRng.NextBool(0.52f))
             {
                 for (int attempt = 0; attempt < 6; attempt++)
                 {
@@ -1422,6 +1502,19 @@ public sealed class GameEngine
             {
                 return;
             }
+        }
+
+        // Staged Theme Mini-Map: TAB toggles full-stage map ON (pausing gameplay) and OFF (resuming gameplay)
+        if (IsMazeModeActive && !IsDemoMode && StageClearTransitionTimer <= 0f && Input.IsKeyJustPressed("Tab"))
+        {
+            IsMinimapOpen = !IsMinimapOpen;
+            IsPaused = IsMinimapOpen;
+        }
+
+        if (IsMinimapOpen)
+        {
+            MinimapPulseTimer += dt;
+            return;
         }
 
         // Generic Pause: KeyP exclusively toggles pause state
@@ -2241,6 +2334,8 @@ public sealed class GameEngine
         if (ActiveMaze != null)
         {
             ActiveMaze.BossDefeated = true;
+            // Persist next stage checkpoint immediately so closing the tab during celebration still resumes on the new stage!
+            SaveCurrentThemeStageCheckpoint(CurrentStage, Player.Score);
             StageClearTransitionTimer = 3.5f;
         }
     }
@@ -2598,7 +2693,9 @@ public sealed class GameEngine
             string scoreLine = $"FINAL SCORE: {Player.Score:D6}";
             FrameBuffer.DrawText((320 - scoreLine.Length * 8) / 2, 104, scoreLine, EgaColorIndex.BrightGreen);
 
-            const string prompt = "PRESS ANY KEY TO RESPAWN";
+            string prompt = IsMazeModeActive && CurrentStage > 1
+                ? $"PRESS ANY KEY TO RETRY STAGE {CurrentStage}"
+                : "PRESS ANY KEY TO RESPAWN";
             FrameBuffer.DrawText((320 - prompt.Length * 8) / 2, 126, prompt, EgaColorIndex.BrightCyan);
         }
         else if (StageClearTransitionTimer > 0f)
@@ -2630,6 +2727,10 @@ public sealed class GameEngine
 
             const string cClose = "PRESS [ENTER] TO CONTINUE";
             FrameBuffer.DrawText((320 - cClose.Length * 8) / 2, 150, cClose, EgaColorIndex.BrightWhite);
+        }
+        else if (IsMinimapOpen && ActiveMaze != null)
+        {
+            GameRenderer.DrawMazeMinimap(FrameBuffer, ActiveMaze, Grid, Player, MinimapPulseTimer);
         }
         else if (IsPaused)
         {

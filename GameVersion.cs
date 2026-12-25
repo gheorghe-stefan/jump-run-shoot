@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.9.3";
-    public const string BuildTag = "Remove horizontal energy/fire wall barrier inside Maze Boss Rooms";
+    public const string Version = "0.10.0";
+    public const string BuildTag = "Non-diagonal monsters (-20% density), classic endless Polar/Nature, TAB Mini-Map & per-theme Stage Checkpoints with Reset";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

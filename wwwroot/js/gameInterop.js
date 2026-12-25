@@ -41,7 +41,7 @@ window.gameInterop = {
     preventKeys: new Set([
         "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
         "ControlLeft", "ControlRight", "AltLeft", "AltRight",
-        "ShiftLeft", "ShiftRight"
+        "ShiftLeft", "ShiftRight", "Tab"
     ]),
 
     init: function (canvasId, dotNetHelper) {
@@ -239,6 +239,51 @@ window.gameInterop = {
                 localStorage.setItem("jrs_last_theme", clean);
             }
         }
+    },
+
+    getStageProgress: function (themeSlug) {
+        try {
+            const key = (themeSlug || "").trim().toLowerCase();
+            const raw = localStorage.getItem("jrs_stage_progress");
+            if (!raw || !key) return { stage: 1, score: 0 };
+            const map = JSON.parse(raw);
+            const entry = map && map[key];
+            if (!entry) return { stage: 1, score: 0 };
+            return {
+                stage: Math.max(1, parseInt(entry.stage, 10) || 1),
+                score: Math.max(0, parseInt(entry.score, 10) || 0)
+            };
+        } catch {
+            return { stage: 1, score: 0 };
+        }
+    },
+
+    saveStageProgress: function (themeSlug, stage, score) {
+        try {
+            const key = (themeSlug || "").trim().toLowerCase();
+            if (!key) return;
+            const raw = localStorage.getItem("jrs_stage_progress");
+            const map = raw ? JSON.parse(raw) : {};
+            map[key] = {
+                stage: Math.max(1, parseInt(stage, 10) || 1),
+                score: Math.max(0, parseInt(score, 10) || 0)
+            };
+            localStorage.setItem("jrs_stage_progress", JSON.stringify(map));
+        } catch { }
+    },
+
+    clearStageProgress: function (themeSlug) {
+        try {
+            const key = (themeSlug || "").trim().toLowerCase();
+            if (!key) return;
+            const raw = localStorage.getItem("jrs_stage_progress");
+            if (!raw) return;
+            const map = JSON.parse(raw);
+            if (map && key in map) {
+                delete map[key];
+                localStorage.setItem("jrs_stage_progress", JSON.stringify(map));
+            }
+        } catch { }
     },
 
     updateUrlParams: function (seed, themeSlug) {

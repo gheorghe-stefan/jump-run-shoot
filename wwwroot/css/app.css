@@ -157,6 +157,18 @@ html, body {
     border-style: inset;
 }
 
+.retro-btn.btn-reset {
+    padding: 0.2rem 0.45rem;
+    font-size: 0.68rem;
+    color: var(--ega-brightred);
+    border-color: var(--ega-red);
+}
+
+.retro-btn.btn-reset:hover {
+    background: var(--ega-red);
+    color: var(--ega-yellow);
+}
+
 /* Main Dashboard layout */
 .game-layout {
     width: 100%;

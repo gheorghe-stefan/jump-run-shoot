@@ -1156,6 +1156,202 @@ public static class GameRenderer
     }
 
     /// <summary>
+    /// Returns true for major combat/mobility/shield powerups shown on the TAB Mini-Map
+    /// (excluding ordinary score/charge/armor/heal bonuses).
+    /// </summary>
+    public static bool IsMinimapPowerup(PickupType type) => type is
+        PickupType.RapidFire or
+        PickupType.HighJumpBoots or
+        PickupType.ItemMagnet or
+        PickupType.PiercingPlasma or
+        PickupType.SpeedDash or
+        PickupType.SpreadShot or
+        PickupType.Invulnerability;
+
+    /// <summary>
+    /// Renders the crisp 16-color EGA full-stage Mini-Map overlay (toggled via TAB on staged themes).
+    /// Shows live fortress walls, ladders, platforms, Boss Hangar, uncollected colored keycards,
+    /// locked colored doors, major powerups, and the pulsing player position.
+    /// </summary>
+    public static void DrawMazeMinimap(
+        FrameBuffer fb,
+        MazeStageState maze,
+        TileGrid grid,
+        PlayerEntity player,
+        float pulseTimer)
+    {
+        const int boxX = 4;
+        const int boxY = 18;
+        const int boxW = 312;
+        const int boxH = 178;
+
+        fb.DrawBeveledBox(boxX, boxY, boxW, boxH,
+            EgaPalette.GetRgba(EgaColorIndex.Black),
+            EgaPalette.GetRgba(EgaColorIndex.BrightCyan),
+            EgaPalette.GetRgba(EgaColorIndex.Blue));
+
+        string title = $"STAGE {maze.StageNumber} MAP";
+        fb.DrawText(boxX + 6, boxY + 4, title, EgaColorIndex.Yellow);
+        const string closeHint = "[TAB] RESUME";
+        fb.DrawText(boxX + boxW - closeHint.Length * 8 - 6, boxY + 4, closeHint, EgaColorIndex.BrightCyan);
+
+        // Interior map canvas: 304 x 128 px (fits up to 152x64 tiles at exact 2x2 px/tile)
+        const int mapAreaX = 8;
+        const int mapAreaY = 33;
+        const int mapAreaW = 304;
+        const int mapAreaH = 128;
+
+        fb.FillRect(mapAreaX, mapAreaY, mapAreaW, mapAreaH, EgaColorIndex.Black);
+        fb.DrawRect(mapAreaX - 1, mapAreaY - 1, mapAreaW + 2, mapAreaH + 2, EgaColorIndex.DarkGray);
+
+        int scale = Math.Max(1, Math.Min(mapAreaW / Math.Max(1, maze.WidthTiles), mapAreaH / Math.Max(1, maze.HeightTiles)));
+        int drawW = maze.WidthTiles * scale;
+        int drawH = maze.HeightTiles * scale;
+        int originX = mapAreaX + (mapAreaW - drawW) / 2;
+        int originY = mapAreaY + (mapAreaH - drawH) / 2;
+
+        // 1. Live tile geometry (walls, platforms, ladders, crates, and active colored security doors)
+        for (int r = 0; r < maze.HeightTiles; r++)
+        {
+            int py = originY + r * scale;
+            for (int c = 0; c < maze.WidthTiles; c++)
+            {
+                TileType t = grid.GetTile(c, r);
+                if (t == TileType.Empty) continue;
+                int px = originX + c * scale;
+
+                switch (t)
+                {
+                    case TileType.Solid:
+                    case TileType.Border:
+                        fb.FillRect(px, py, scale, scale, EgaColorIndex.DarkGray);
+                        break;
+                    case TileType.OneWayPlatform:
+                        fb.DrawHLine(px, py, scale, EgaColorIndex.Blue);
+                        break;
+                    case TileType.Ladder:
+                        fb.DrawVLine(px, py, scale, EgaColorIndex.Brown);
+                        break;
+                    case TileType.Crate:
+                        fb.FillRect(px, py, scale, scale, EgaColorIndex.LightGray);
+                        break;
+                    case TileType.DoorRed:
+                        fb.FillRect(Math.Max(mapAreaX, px - 1), py, scale + 2, scale, EgaColorIndex.BrightRed);
+                        break;
+                    case TileType.DoorGreen:
+                        fb.FillRect(Math.Max(mapAreaX, px - 1), py, scale + 2, scale, EgaColorIndex.BrightGreen);
+                        break;
+                    case TileType.DoorBlue:
+                        fb.FillRect(Math.Max(mapAreaX, px - 1), py, scale + 2, scale, EgaColorIndex.BrightCyan);
+                        break;
+                }
+            }
+        }
+
+        // 2. Boss Hangar outline + "B" emblem
+        var ch = maze.BossChamber;
+        int bx = originX + ch.LeftCol * scale;
+        int by = originY + ch.TopRow * scale;
+        int bw = (ch.RightCol - ch.LeftCol + 1) * scale;
+        int bh = (ch.FloorRow - ch.TopRow + 1) * scale;
+        fb.DrawRect(bx, by, bw, bh, EgaColorIndex.Red);
+        if (!maze.BossDefeated && bw >= 10 && bh >= 10)
+        {
+            fb.DrawText(bx + (bw - 8) / 2, by + (bh - 8) / 2, "B", EgaColorIndex.BrightRed);
+        }
+
+        int ts = PhysicsConstants.TileSize;
+        bool blink = ((int)(pulseTimer * 5.0f) % 2 == 0);
+
+        // 3. Uncollected major Powerups (excluding ordinary bonuses)
+        for (int i = 0; i < maze.PickupSpawns.Count; i++)
+        {
+            var sp = maze.PickupSpawns[i];
+            if (sp.Collected || !IsMinimapPowerup(sp.Type)) continue;
+
+            int px = originX + (int)MathF.Floor((sp.Position.X + PickupItem.Width * 0.5f) / ts * scale);
+            int py = originY + (int)MathF.Floor((sp.Position.Y + PickupItem.Height * 0.5f) / ts * scale);
+            EgaColorIndex pCol = sp.Type == PickupType.Invulnerability
+                ? EgaColorIndex.BrightMagenta
+                : EgaColorIndex.Yellow;
+
+            fb.FillRect(px - 1, py - 1, 3, 3, pCol);
+            fb.SetPixel(px, py, EgaColorIndex.BrightWhite);
+        }
+
+        // 4. Uncollected Colored Keycards
+        for (int i = 0; i < maze.PickupSpawns.Count; i++)
+        {
+            var sp = maze.PickupSpawns[i];
+            if (sp.Collected) continue;
+
+            EgaColorIndex? keyCol = sp.Type switch
+            {
+                PickupType.KeycardRed => EgaColorIndex.BrightRed,
+                PickupType.KeycardGreen => EgaColorIndex.BrightGreen,
+                PickupType.KeycardBlue => EgaColorIndex.BrightCyan,
+                _ => null
+            };
+            if (!keyCol.HasValue) continue;
+
+            int kx = originX + (int)MathF.Floor((sp.Position.X + PickupItem.Width * 0.5f) / ts * scale);
+            int ky = originY + (int)MathF.Floor((sp.Position.Y + PickupItem.Height * 0.5f) / ts * scale);
+            fb.FillRect(kx - 2, ky - 2, 5, 5, EgaColorIndex.Black);
+            fb.FillRect(kx - 1, ky - 1, 3, 3, keyCol.Value);
+            if (blink)
+            {
+                fb.SetPixel(kx, ky, EgaColorIndex.BrightWhite);
+            }
+        }
+
+        // 5. Current Player Position (prominent pulsing bright crosshair)
+        var pBox = player.BoundingBox;
+        int playerMapX = originX + (int)MathF.Floor((pBox.X + pBox.Width * 0.5f) / ts * scale);
+        int playerMapY = originY + (int)MathF.Floor((pBox.Y + pBox.Height * 0.5f) / ts * scale);
+        EgaColorIndex playerOuter = blink ? EgaColorIndex.BrightWhite : EgaColorIndex.Yellow;
+        EgaColorIndex playerInner = blink ? EgaColorIndex.Yellow : EgaColorIndex.BrightWhite;
+
+        fb.DrawHLine(playerMapX - 3, playerMapY, 7, EgaColorIndex.Black);
+        fb.DrawVLine(playerMapX, playerMapY - 3, 7, EgaColorIndex.Black);
+        fb.FillRect(playerMapX - 1, playerMapY - 1, 3, 3, playerOuter);
+        fb.DrawHLine(playerMapX - 2, playerMapY, 5, playerOuter);
+        fb.DrawVLine(playerMapX, playerMapY - 2, 5, playerOuter);
+        fb.SetPixel(playerMapX, playerMapY, playerInner);
+
+        // 6. Compact 2-row Legend
+        int legY1 = 166;
+        int legY2 = 179;
+
+        fb.FillRect(10, legY1 + 1, 5, 5, EgaColorIndex.BrightWhite);
+        fb.DrawText(17, legY1, "YOU", EgaColorIndex.BrightWhite);
+
+        fb.FillRect(52, legY1 + 1, 5, 5, EgaColorIndex.BrightRed);
+        fb.DrawText(59, legY1, "RED", EgaColorIndex.BrightRed);
+
+        fb.FillRect(94, legY1 + 1, 5, 5, EgaColorIndex.BrightGreen);
+        fb.DrawText(101, legY1, "GRN", EgaColorIndex.BrightGreen);
+
+        fb.FillRect(136, legY1 + 1, 5, 5, EgaColorIndex.BrightCyan);
+        fb.DrawText(143, legY1, "BLU", EgaColorIndex.BrightCyan);
+
+        fb.DrawText(180, legY1, "(KEYS+DOORS)", EgaColorIndex.LightGray);
+
+        fb.FillRect(10, legY2 + 1, 5, 5, EgaColorIndex.Yellow);
+        fb.SetPixel(12, legY2 + 3, EgaColorIndex.BrightWhite);
+        fb.DrawText(17, legY2, "POWERUP", EgaColorIndex.Yellow);
+
+        fb.FillRect(84, legY2 + 1, 5, 5, EgaColorIndex.BrightMagenta);
+        fb.SetPixel(86, legY2 + 3, EgaColorIndex.BrightWhite);
+        fb.DrawText(91, legY2, "SHIELD", EgaColorIndex.BrightMagenta);
+
+        fb.DrawRect(150, legY2, 9, 8, EgaColorIndex.Red);
+        fb.DrawText(162, legY2, "BOSS", EgaColorIndex.BrightRed);
+
+        string keysOwned = $"KEYS:{(player.HasRedKeycard ? "R" : "-")}{(player.HasGreenKeycard ? "G" : "-")}{(player.HasBlueKeycard ? "B" : "-")}";
+        fb.DrawText(boxX + boxW - keysOwned.Length * 8 - 8, legY2, keysOwned, EgaColorIndex.BrightWhite);
+    }
+
+    /// <summary>
     /// Renders an expanding twin-ring retro EGA shockwave pulse when collecting a Tier-3 EMP / Nova Relic.
     /// </summary>
     public static void DrawShockwave(FrameBuffer fb, Camera2D camera, Vector2f origin, float timer, float duration)

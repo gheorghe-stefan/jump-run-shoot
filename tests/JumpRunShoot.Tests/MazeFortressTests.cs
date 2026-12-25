@@ -11,25 +11,28 @@ namespace JumpRunShoot.Tests;
 public class MazeFortressTests
 {
     [Fact]
-    public void AllSixThemes_UseProceduralMazeStages_WithThemeSpecificBossesAndStageProgression()
+    public void StagedAndEndlessThemes_UseCorrectModes_WithThemeSpecificBossesAndStageProgression()
     {
         var engine = new GameEngine("ALL_THEMES_MAZE_ALPHA");
 
-        // All 6 themes run multi-floor procedural Maze Stages with their own 4-frame Stage Boss!
+        // Themes 0..3 (Duke, Forest, Underwater, Space) use multi-floor Maze Stages with keycards & Boss Hangars;
+        // Themes 4..5 (Polar, Nature) use classic endless horizontal scrolling with periodic Stage Bosses!
         for (int themeIdx = 0; themeIdx < ThemeRegistry.AllThemes.Length; themeIdx++)
         {
             var theme = ThemeRegistry.AllThemes[themeIdx];
-            Assert.True(theme.UsesMazeStages, $"Theme {themeIdx} ({theme.Name}) must use Maze Stages.");
+            bool expectedMaze = themeIdx <= 3;
+            Assert.Equal(expectedMaze, theme.UsesMazeStages);
             Assert.True(theme.HasBossEncounters, $"Theme {themeIdx} ({theme.Name}) must have a Stage Boss.");
             Assert.NotNull(theme.Assets.BossSprites);
             Assert.Equal(4, theme.Assets.BossSprites!.Length);
 
             engine.SetTheme(themeIdx);
-            Assert.True(engine.IsMazeModeActive);
-            Assert.True(engine.Grid.IsFiniteMaze);
+            Assert.Equal(expectedMaze, engine.IsMazeModeActive);
+            Assert.Equal(expectedMaze, engine.Grid.IsFiniteMaze);
         }
 
-        // Stage 1 is a dense 8x7 = 56-room fortress (122x51 tiles) packed with platforms, monsters & goodies
+        // Switch back to Duke (staged theme 0) to verify Stage 1 maze density & 20% reduced monster population
+        engine.SetTheme(0);
         Assert.Equal(8, engine.ActiveMaze!.RoomCols);
         Assert.Equal(7, engine.ActiveMaze.RoomRows);
         Assert.Equal(122, engine.ActiveMaze.WidthTiles);
@@ -41,27 +44,28 @@ public class MazeFortressTests
         for (int i = 0; i < engine.ActiveMaze.Tiles.Length; i++)
             if (engine.ActiveMaze.Tiles[i] == TileType.OneWayPlatform) platformTileCount++;
         Assert.True(platformTileCount >= 180, $"Dense rooms should pack abundant catwalk platforms (found {platformTileCount}).");
-        Assert.True(engine.ActiveMaze.MonsterSpawns.Count >= 95, $"Dense rooms should pack abundant aggressive monsters (found {engine.ActiveMaze.MonsterSpawns.Count}).");
+        Assert.True(engine.ActiveMaze.MonsterSpawns.Count >= 70 && engine.ActiveMaze.MonsterSpawns.Count <= 145,
+            $"Reduced (-20%) maze monster count should stay balanced (found {engine.ActiveMaze.MonsterSpawns.Count}).");
         Assert.True(engine.ActiveMaze.PickupSpawns.Count >= 120, $"Dense rooms should pack abundant goodies (found {engine.ActiveMaze.PickupSpawns.Count}).");
 
-        // Switching themes mid-maze preserves active fortress & collected keycards in-place!
-        engine.Player.HasRedKeycard = true;
-        engine.SetTheme(4); // Polar Behemoth
-        Assert.True(engine.IsMazeModeActive);
-        Assert.True(engine.Player.HasRedKeycard);
-        Assert.Equal("POLAR BEHEMOTH", engine.CurrentTheme.Assets.BossDisplayName);
-
-        // Entering Polar Boss Hangar spawns Polar Behemoth, defeating it advances to Stage 2; same for Nature Giant Caterpillar!
-        foreach (int bossThemeIdx in new[] { 4, 5 })
+        // Polar (4) & Nature (5) run classic horizontal endless scrolling with periodic Stage Bosses,
+        // and after defeating the boss you continue scrolling right (no Stage Clear maze reset)!
+        foreach (int endlessThemeIdx in new[] { 4, 5 })
         {
-            var e = new GameEngine($"MAZE_BOSS_THEME_{bossThemeIdx}");
-            e.SetTheme(bossThemeIdx);
-            var ch = e.ActiveMaze!.BossChamber;
-            float entryX = ch.EntranceOnLeft ? ch.LeftPx + 32f : ch.RightPx - 48f;
-            e.Player.Position = new Vector2f(entryX, ch.FloorPx - 24f);
+            var e = new GameEngine($"ENDLESS_BOSS_THEME_{endlessThemeIdx}");
+            e.SetTheme(endlessThemeIdx);
+            Assert.False(e.IsMazeModeActive);
+            Assert.False(e.Grid.IsFiniteMaze);
+
+            float triggerX = e.GetBossTriggerX(1);
+            float floorTopY = TileChunk.FloorRow * PhysicsConstants.TileSize;
+            e.Player.Position = new Vector2f(triggerX + 8f, floorTopY - 28f);
+            e.Camera.SnapTo(e.Player.Position);
             e.Update(0.016f);
 
-            Assert.True(e.ActiveBoss.IsActive, $"Theme {bossThemeIdx}: Boss must spawn in Boss Hangar.");
+            Assert.True(e.ActiveBoss.IsActive, $"Theme {endlessThemeIdx}: Periodic horizontal Boss must spawn.");
+            Assert.False(e.ActiveBoss.IsInMazeChamber);
+
             e.ActiveBoss.Health = 1;
             e.Projectiles[0].Spawn(
                 new Vector2f(e.ActiveBoss.Position.X + 20f, e.ActiveBoss.Position.Y + 40f),
@@ -70,12 +74,8 @@ public class MazeFortressTests
 
             Assert.False(e.ActiveBoss.IsActive);
             Assert.Equal(2, e.CurrentStage);
-            Assert.True(e.StageClearTransitionTimer > 0f);
-
-            e.Input.HandleKeyDown("Enter");
-            e.Update(0.016f);
-            e.Input.HandleKeyUp("Enter");
-            Assert.Equal(2, e.ActiveMaze!.StageNumber);
+            Assert.Equal(0f, e.StageClearTransitionTimer); // Continues scrolling right seamlessly!
+            Assert.False(e.IsMazeModeActive);
         }
     }
 
@@ -351,21 +351,23 @@ public class MazeFortressTests
         Assert.True(droidShot, "PatrolDroid must shoot aggressively when player is nearby on same tier.");
         Assert.True(droidVel.X > 150f);
 
-        // 2. HoverDrone aims diagonally toward an elevated/lower player
+        // 2. HoverDrone fires strictly horizontally (NO diagonal monster shots)
         var drone = new MonsterEntity();
         drone.Spawn(1, MonsterType.HoverDrone, new Vector2f(10 * 16f, 8 * 16f));
         drone.ActionTimer = 0.01f;
         drone.Update(0.02f, grid, new Vector2f(14 * 16f, 12 * 16f), out bool droneShot, out _, out var droneVel, out _);
         Assert.True(droneShot, "HoverDrone must shoot aggressively toward nearby player.");
-        Assert.True(droneVel.X > 50f && droneVel.Y > 50f, "HoverDrone should aim diagonally toward player's elevation.");
+        Assert.True(droneVel.X > 150f);
+        Assert.Equal(0f, droneVel.Y);
 
-        // 3. CeilingTurret angles its downward shot toward nearby player below
+        // 3. CeilingTurret fires strictly straight downward (NO diagonal monster shots)
         var turret = new MonsterEntity();
         turret.Spawn(2, MonsterType.CeilingTurret, new Vector2f(10 * 16f, 2 * 16f));
         turret.ActionTimer = 0.01f;
         turret.Update(0.02f, grid, new Vector2f(13 * 16f, 8 * 16f), out bool turretShot, out _, out var turretVel, out _);
         Assert.True(turretShot);
-        Assert.True(turretVel.Y > 100f && turretVel.X > 20f, "CeilingTurret should angle downward fire toward nearby player.");
+        Assert.Equal(0f, turretVel.X);
+        Assert.True(turretVel.Y > 150f);
 
         // 4. Boss HP is 50% larger (150 base, +40 per stage)
         Assert.Equal(150, BossEntity.CalculateMaxHealth(1));
@@ -406,5 +408,111 @@ public class MazeFortressTests
                 Assert.Equal(bgColor, fb.Pixels[y * FrameBuffer.Width + barrierX]);
             }
         }
+    }
+
+    [Fact]
+    public void TabMinimap_TogglesPauseAndResumeOnStagedThemes_IgnoredOnPolarAndNature_AndShowsKeysDoorsPowerupsPlayer()
+    {
+        var engine = new GameEngine("MINIMAP_TEST_SEED");
+        Assert.True(engine.IsMazeModeActive);
+        Assert.False(engine.IsMinimapOpen);
+        Assert.False(engine.IsPaused);
+
+        // Press TAB -> opens minimap and pauses gameplay
+        engine.Input.HandleKeyDown("Tab");
+        engine.Update(0.016f);
+        engine.Input.HandleKeyUp("Tab");
+        Assert.True(engine.IsMinimapOpen);
+        Assert.True(engine.IsPaused);
+
+        // While minimap is open, player movement is frozen
+        var frozenPos = engine.Player.Position;
+        engine.Input.HandleKeyDown("ArrowRight");
+        engine.Update(0.05f);
+        engine.Input.HandleKeyUp("ArrowRight");
+        Assert.Equal(frozenPos, engine.Player.Position);
+
+        // Render minimap and verify non-empty overlay with bright key/player pixels & powerup filter
+        engine.Render();
+        Assert.Equal(EgaPalette.GetRgba(EgaColorIndex.BrightCyan), engine.FrameBuffer.Pixels[18 * FrameBuffer.Width + 10]);
+        Assert.True(GameRenderer.IsMinimapPowerup(PickupType.RapidFire));
+        Assert.True(GameRenderer.IsMinimapPowerup(PickupType.SpreadShot));
+        Assert.True(GameRenderer.IsMinimapPowerup(PickupType.Invulnerability));
+        Assert.False(GameRenderer.IsMinimapPowerup(PickupType.BlueGem));
+        Assert.False(GameRenderer.IsMinimapPowerup(PickupType.RedRuby));
+        Assert.False(GameRenderer.IsMinimapPowerup(PickupType.GoldCartridge));
+        Assert.False(GameRenderer.IsMinimapPowerup(PickupType.MedKit));
+
+        // Press TAB again -> closes minimap and resumes gameplay!
+        engine.Input.HandleKeyDown("Tab");
+        engine.Update(0.016f);
+        engine.Input.HandleKeyUp("Tab");
+        Assert.False(engine.IsMinimapOpen);
+        Assert.False(engine.IsPaused);
+
+        // On non-staged themes (Polar & Nature), TAB does NOT open minimap or pause
+        foreach (int nonStaged in new[] { 4, 5 })
+        {
+            engine.SetTheme(nonStaged);
+            Assert.False(engine.IsMazeModeActive);
+            engine.Input.HandleKeyDown("Tab");
+            engine.Update(0.016f);
+            engine.Input.HandleKeyUp("Tab");
+            Assert.False(engine.IsMinimapOpen);
+            Assert.False(engine.IsPaused);
+        }
+    }
+
+    [Fact]
+    public void StagedThemeCheckpoint_SavesAtStageStart_RestoresAfterDeathOrReload_AndResetsViaResetProgress()
+    {
+        var engine = new GameEngine("CHECKPOINT_SEED");
+        engine.SetTheme(0); // Duke (staged)
+
+        // Simulate reaching Stage 4 with stage-start score 32,000
+        engine.EnterMazeStage(4, preservePlayerProgress: false, checkpointScore: 32000);
+        Assert.Equal(4, engine.CurrentStage);
+        Assert.Equal(32000, engine.Player.Score);
+        var cp = engine.GetThemeCheckpoint(0);
+        Assert.Equal(4, cp.Stage);
+        Assert.Equal(32000, cp.Score);
+
+        // Player earns +2500 pts during Stage 4, then DIES -> respawn returns to Stage 4 with saved stage-start score 32,000!
+        engine.Player.Score += 2500;
+        Assert.Equal(34500, engine.Player.Score);
+        engine.Player.Health = 0;
+        engine.Update(0.016f);
+        Assert.True(engine.IsGameOver);
+
+        engine.Input.HandleKeyDown("Enter");
+        engine.Update(0.016f);
+        engine.Input.HandleKeyUp("Enter");
+        Assert.False(engine.IsGameOver);
+        Assert.Equal(4, engine.CurrentStage);
+        Assert.Equal(4, engine.ActiveMaze!.StageNumber);
+        Assert.Equal(32000, engine.Player.Score);
+
+        // Switching to Polar (endless) and back to Duke restores Duke Stage 4 / 32,000!
+        engine.SetTheme(4);
+        Assert.False(engine.IsMazeModeActive);
+        Assert.Equal(0, engine.Player.Score);
+        engine.SetTheme(0);
+        Assert.True(engine.IsMazeModeActive);
+        Assert.Equal(4, engine.CurrentStage);
+        Assert.Equal(32000, engine.Player.Score);
+
+        // Simulating fresh browser session reload restores Duke Stage 4 / 32,000 via LoadThemeCheckpoint!
+        var reloaded = new GameEngine("CHECKPOINT_SEED");
+        reloaded.LoadThemeCheckpoint(0, cp.Stage, cp.Score);
+        reloaded.ApplySavedCheckpointForCurrentTheme();
+        Assert.Equal(4, reloaded.CurrentStage);
+        Assert.Equal(32000, reloaded.Player.Score);
+
+        // Clicking Reset clears saved progress back to Stage 1 / Score 0!
+        reloaded.ResetCurrentThemeProgress();
+        Assert.Equal(1, reloaded.CurrentStage);
+        Assert.Equal(0, reloaded.Player.Score);
+        Assert.Equal(1, reloaded.GetThemeCheckpoint(0).Stage);
+        Assert.Equal(0, reloaded.GetThemeCheckpoint(0).Score);
     }
 }
