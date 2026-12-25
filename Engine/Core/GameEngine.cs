@@ -533,9 +533,6 @@ public sealed class GameEngine
 
         ActiveBoss.Reset();
         Camera.SnapTo(Player.Position);
-        Camera.ClampToWorldBounds(
-            ActiveMaze.WidthTiles * PhysicsConstants.TileSize,
-            ActiveMaze.HeightTiles * PhysicsConstants.TileSize);
         MaxDistanceX = Player.Position.X;
         MaxTileColumnReached = (int)MathF.Floor(Player.Position.X / PhysicsConstants.TileSize);
 
@@ -1782,9 +1779,6 @@ public sealed class GameEngine
             {
                 Camera.Follow(Player.Position, dt);
             }
-            Camera.ClampToWorldBounds(
-                ActiveMaze!.WidthTiles * PhysicsConstants.TileSize,
-                ActiveMaze.HeightTiles * PhysicsConstants.TileSize);
             StreamMazeRoomNeighborhood();
         }
         else

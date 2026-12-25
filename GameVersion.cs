@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.10.0";
-    public const string BuildTag = "Non-diagonal monsters (-20% density), classic endless Polar/Nature, TAB Mini-Map & per-theme Stage Checkpoints with Reset";
+    public const string Version = "0.10.1";
+    public const string BuildTag = "Keep camera centered on player near top/edges in Maze stages to display outer brick border";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

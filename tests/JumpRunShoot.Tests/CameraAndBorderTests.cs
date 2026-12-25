@@ -96,4 +96,36 @@ public class CameraAndBorderTests
         Assert.Equal(0.0f, vel.Y);
         Assert.True(pos.Y + PlayerEntity.BoxOffset.Y >= 0, "Player bounding box should not penetrate ceiling border");
     }
+
+    [Fact]
+    public void MazeMode_TopFloorCamera_CentersPlayerInMiddleAndShowsOuterBrickBorder()
+    {
+        var engine = new JumpRunShoot.Engine.Core.GameEngine("TOP_FLOOR_CAMERA_TEST");
+        Assert.True(engine.IsMazeModeActive);
+
+        // Place player on a high top-floor ledge near the ceiling (standing on row 4 -> Y = 40)
+        int ts = PhysicsConstants.TileSize;
+        for (int c = 2; c <= 6; c++)
+        {
+            engine.Grid.SetTile(c, 2, TileType.Empty);
+            engine.Grid.SetTile(c, 3, TileType.Empty);
+            engine.Grid.SetTile(c, 4, TileType.Solid);
+        }
+        engine.Player.Position = new Vector2f(4 * ts, 4 * ts - PlayerEntity.BoxHeight - PlayerEntity.BoxOffset.Y);
+        engine.Player.IsGrounded = true;
+        engine.Camera.SnapTo(engine.Player.Position);
+
+        // Run a few ticks to let camera Follow settle
+        for (int i = 0; i < 30; i++)
+        {
+            engine.Update(1.0f / 60.0f);
+        }
+
+        // Camera must allow negative Y (and X) so player stays centered in the middle of the viewport
+        // and outer level brick border tiles (row < 0) are visible above the ceiling!
+        Assert.True(engine.Camera.Y < -20.0f, $"Camera.Y should go negative on top floor to center player (actual={engine.Camera.Y}).");
+        int playerScreenY = engine.Camera.WorldToScreenY(engine.Player.Position.Y);
+        Assert.InRange(playerScreenY, 65, 100);
+        Assert.Equal(TileType.Border, engine.Grid.GetTile(4, -1));
+    }
 }
