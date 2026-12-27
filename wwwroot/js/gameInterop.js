@@ -44,6 +44,42 @@ window.gameInterop = {
         "ShiftLeft", "ShiftRight", "Tab"
     ]),
 
+    // Dual-source input tracking so Keyboard and Bluetooth/USB Arcade Stick work seamlessly in parallel
+    keyboardHeldKeys: new Set(),
+    gamepadHeldKeys: new Set(),
+    gamepadConnected: false,
+    gamepadPrevMeta: {
+        select: false,
+        selectComboUsed: false,
+        start: false,
+        left: false,
+        right: false,
+        up: false,
+        b: false,
+        y: false
+    },
+
+    setInputSourceKey: function (sourceSet, code, isDown) {
+        const wasActive = this.keyboardHeldKeys.has(code) || this.gamepadHeldKeys.has(code);
+        if (isDown) {
+            sourceSet.add(code);
+        } else {
+            sourceSet.delete(code);
+        }
+        const isNowActive = this.keyboardHeldKeys.has(code) || this.gamepadHeldKeys.has(code);
+        if (!wasActive && isNowActive && this.dotNetHelper) {
+            this.dotNetHelper.invokeMethodAsync("OnKeyDown", code);
+        } else if (wasActive && !isNowActive && this.dotNetHelper) {
+            this.dotNetHelper.invokeMethodAsync("OnKeyUp", code);
+        }
+    },
+
+    pulseKey: function (code) {
+        if (!this.dotNetHelper) return;
+        this.dotNetHelper.invokeMethodAsync("OnKeyDown", code);
+        this.dotNetHelper.invokeMethodAsync("OnKeyUp", code);
+    },
+
     init: function (canvasId, dotNetHelper) {
         this.canvas = document.getElementById(canvasId);
         if (!this.canvas) {
@@ -59,7 +95,10 @@ window.gameInterop = {
         this.imageData = this.ctx.createImageData(320, 200);
         this.dotNetHelper = dotNetHelper;
 
+        this.keyboardHeldKeys.clear();
+        this.gamepadHeldKeys.clear();
         this.setupKeyboard();
+        this.setupGamepad();
         this.setupAudioTrigger();
         return true;
     },
@@ -89,6 +128,8 @@ window.gameInterop = {
 
         window.addEventListener("focusin", function (e) {
             if (isFormField(e.target) && self.dotNetHelper) {
+                self.keyboardHeldKeys.clear();
+                self.gamepadHeldKeys.clear();
                 self.dotNetHelper.invokeMethodAsync("OnBlur");
             }
         });
@@ -101,9 +142,7 @@ window.gameInterop = {
             if (self.preventKeys.has(e.code) || (e.altKey && !e.ctrlKey)) {
                 e.preventDefault();
             }
-            if (self.dotNetHelper) {
-                self.dotNetHelper.invokeMethodAsync("OnKeyDown", e.code);
-            }
+            self.setInputSourceKey(self.keyboardHeldKeys, e.code, true);
         }, { passive: false });
 
         window.addEventListener("keyup", function (e) {
@@ -113,12 +152,12 @@ window.gameInterop = {
             if (self.preventKeys.has(e.code)) {
                 e.preventDefault();
             }
-            if (self.dotNetHelper) {
-                self.dotNetHelper.invokeMethodAsync("OnKeyUp", e.code);
-            }
+            self.setInputSourceKey(self.keyboardHeldKeys, e.code, false);
         }, { passive: false });
 
         window.addEventListener("blur", function () {
+            self.keyboardHeldKeys.clear();
+            self.gamepadHeldKeys.clear();
             if (self.dotNetHelper) {
                 self.dotNetHelper.invokeMethodAsync("OnBlur");
             }
@@ -134,6 +173,190 @@ window.gameInterop = {
                 self.dotNetHelper.invokeMethodAsync("OnFullscreenChanged", !!(document.fullscreenElement || document.webkitFullscreenElement));
             }
         });
+    },
+
+    setupGamepad: function () {
+        const self = this;
+        window.addEventListener("gamepadconnected", function (e) {
+            const name = (e && e.gamepad && e.gamepad.id) ? e.gamepad.id : "Arcade Stick";
+            self.gamepadConnected = true;
+            if (self.dotNetHelper) {
+                self.dotNetHelper.invokeMethodAsync("OnGamepadConnectionChanged", true, name);
+            }
+        });
+
+        window.addEventListener("gamepaddisconnected", function (e) {
+            const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+            let anyLeft = false;
+            for (let i = 0; i < pads.length; i++) {
+                if (pads[i] && pads[i].connected) { anyLeft = true; break; }
+            }
+            if (!anyLeft) {
+                self.gamepadConnected = false;
+                self.releaseAllGamepadKeys();
+                const name = (e && e.gamepad && e.gamepad.id) ? e.gamepad.id : "Arcade Stick";
+                if (self.dotNetHelper) {
+                    self.dotNetHelper.invokeMethodAsync("OnGamepadConnectionChanged", false, name);
+                }
+            }
+        });
+    },
+
+    releaseAllGamepadKeys: function () {
+        const keys = Array.from(this.gamepadHeldKeys);
+        for (let i = 0; i < keys.length; i++) {
+            this.setInputSourceKey(this.gamepadHeldKeys, keys[i], false);
+        }
+        this.gamepadPrevMeta.select = false;
+        this.gamepadPrevMeta.selectComboUsed = false;
+        this.gamepadPrevMeta.start = false;
+        this.gamepadPrevMeta.left = false;
+        this.gamepadPrevMeta.right = false;
+        this.gamepadPrevMeta.up = false;
+        this.gamepadPrevMeta.b = false;
+        this.gamepadPrevMeta.y = false;
+    },
+
+    pollGamepads: function () {
+        if (!navigator.getGamepads || !this.dotNetHelper) return;
+
+        // Do not steal input while typing into Player Name or World Seed inputs
+        const activeEl = document.activeElement;
+        if (activeEl && activeEl.tagName) {
+            const tag = activeEl.tagName.toUpperCase();
+            if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+                if (this.gamepadHeldKeys.size > 0) this.releaseAllGamepadKeys();
+                return;
+            }
+        }
+
+        const pads = navigator.getGamepads();
+        let gp = null;
+        for (let i = 0; i < pads.length; i++) {
+            if (pads[i] && pads[i].connected) {
+                gp = pads[i];
+                break;
+            }
+        }
+
+        if (!gp) {
+            if (this.gamepadHeldKeys.size > 0) this.releaseAllGamepadKeys();
+            return;
+        }
+
+        if (!this.gamepadConnected) {
+            this.gamepadConnected = true;
+            this.dotNetHelper.invokeMethodAsync("OnGamepadConnectionChanged", true, gp.id || "Arcade Stick");
+        }
+
+        const isBtn = function (idx) {
+            return !!(gp.buttons && gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > 0.5));
+        };
+
+        // 1. Directions: read D-Pad buttons, Left Analog Stick, AND Bluetooth DirectInput/Switch POV Hat (axes[9])
+        // so both X-input and Switch/Bluetooth modes + any stick dial setting (d-pad / left stick) work out of the box!
+        let up = isBtn(12);
+        let down = isBtn(13);
+        let left = isBtn(14);
+        let right = isBtn(15);
+
+        const deadzone = 0.35;
+        if (gp.axes && gp.axes.length >= 2) {
+            if (gp.axes[0] < -deadzone) left = true;
+            if (gp.axes[0] > deadzone) right = true;
+            if (gp.axes[1] < -deadzone) up = true;
+            if (gp.axes[1] > deadzone) down = true;
+        }
+
+        if (gp.mapping !== "standard" && gp.axes && gp.axes.length >= 10) {
+            const hat = gp.axes[9];
+            if (Math.abs(hat) <= 1.05) {
+                const step = Math.round((hat + 1.0) * 3.5); // 0=N,1=NE,2=E,3=SE,4=S,5=SW,6=W,7=NW
+                if (step === 7 || step === 0 || step === 1) up = true;
+                if (step === 1 || step === 2 || step === 3) right = true;
+                if (step === 3 || step === 4 || step === 5) down = true;
+                if (step === 5 || step === 6 || step === 7) left = true;
+            }
+        }
+
+        // 2. 8BitDo Arcade Stick X-input Layout A (compact left 2x2 cluster + Select/Start)
+        const btnA = isBtn(0);      // Bottom-1 (red): JUMP
+        const btnB = isBtn(1);      // Bottom-2 (red): SHOOT
+        const btnX = isBtn(2);      // Top-1 (red): RUN FASTER (backup alongside double-tap Left/Right)
+        const btnY = isBtn(3);      // Top-2 (red): MINI-MAP (staged themes)
+        const btnSelect = isBtn(8); // select / - / view: tap = MINI-MAP, hold + stick/btn = Host Combos
+        const btnStart = isBtn(9);  // start / + / menu: PAUSE / RESUME / RESPAWN / CONTINUE
+
+        // Unlock Web Audio automatically on first stick or button interaction
+        if (up || down || left || right || btnA || btnB || btnX || btnY || btnSelect || btnStart) {
+            if (!this.audio.ctx) {
+                this.audio.init();
+                this.audio.setMuted(!this.getSfxEnabled());
+            }
+            this.audio.resume();
+        }
+
+        const prev = this.gamepadPrevMeta;
+
+        // 3. Host Party Combos while holding Select (so kids can't trigger them accidentally):
+        //    Select + Left/Right = Switch Theme, Select + Up = Random Seed, Select + B = Toggle SFX, Select + Y = Toggle Music
+        if (btnSelect) {
+            if (right && !prev.right) {
+                prev.selectComboUsed = true;
+                this.dotNetHelper.invokeMethodAsync("OnGamepadCommand", "theme_next");
+            } else if (left && !prev.left) {
+                prev.selectComboUsed = true;
+                this.dotNetHelper.invokeMethodAsync("OnGamepadCommand", "theme_prev");
+            } else if (up && !prev.up) {
+                prev.selectComboUsed = true;
+                this.dotNetHelper.invokeMethodAsync("OnGamepadCommand", "random_seed");
+            } else if (btnB && !prev.b) {
+                prev.selectComboUsed = true;
+                this.dotNetHelper.invokeMethodAsync("OnGamepadCommand", "toggle_sfx");
+            } else if (btnY && !prev.y) {
+                prev.selectComboUsed = true;
+                this.dotNetHelper.invokeMethodAsync("OnGamepadCommand", "toggle_music");
+            }
+
+            // Suppress gameplay movement/actions while holding Select for a host combo
+            this.setInputSourceKey(this.gamepadHeldKeys, "ArrowLeft", false);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ArrowRight", false);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ArrowUp", false);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ArrowDown", false);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ControlLeft", false);
+            this.setInputSourceKey(this.gamepadHeldKeys, "AltLeft", false);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ShiftLeft", false);
+            this.setInputSourceKey(this.gamepadHeldKeys, "Tab", false);
+        } else {
+            // Clean tap on Select (released without pressing any host combo) toggles Mini-Map
+            if (prev.select && !prev.selectComboUsed) {
+                this.pulseKey("Tab");
+            }
+            prev.selectComboUsed = false;
+
+            // Normal gameplay mapping merged cleanly in parallel with keyboard
+            this.setInputSourceKey(this.gamepadHeldKeys, "ArrowLeft", left);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ArrowRight", right);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ArrowUp", up);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ArrowDown", down);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ControlLeft", btnA);
+            this.setInputSourceKey(this.gamepadHeldKeys, "AltLeft", btnB);
+            this.setInputSourceKey(this.gamepadHeldKeys, "ShiftLeft", btnX);
+            this.setInputSourceKey(this.gamepadHeldKeys, "Tab", btnY);
+        }
+
+        // Start button (rising edge): context-smart Pause / Resume / Respawn / Continue
+        if (btnStart && !prev.start) {
+            this.dotNetHelper.invokeMethodAsync("OnGamepadCommand", "start");
+        }
+
+        prev.select = btnSelect;
+        prev.start = btnStart;
+        prev.left = left;
+        prev.right = right;
+        prev.up = up;
+        prev.b = btnB;
+        prev.y = btnY;
     },
 
     toggleFullscreen: function (elementId) {
@@ -174,6 +397,7 @@ window.gameInterop = {
 
         function loop(timestamp) {
             if (!self.isRunning) return;
+            self.pollGamepads();
             if (self.dotNetHelper) {
                 self.dotNetHelper.invokeMethodAsync("OnAnimationFrame", timestamp);
             }

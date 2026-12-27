@@ -109,4 +109,75 @@ public class PlayerLocomotionTests
         float expectedVy = PhysicsConstants.VariableJumpCutSpeed + PhysicsConstants.Gravity * dt;
         Assert.Equal(expectedVy, _player.Velocity.Y, tolerance: 1.0f);
     }
+
+    [Fact]
+    public void Update_DoubleTapRightAndHold_ActivatesSprintUntilReleased()
+    {
+        // First tap Right (normal walk speed, not sprinting)
+        _input.HandleKeyDown("ArrowRight");
+        _input.AdvanceFrame();
+        _player.Update(0.05f, _input, _grid);
+        Assert.False(_player.IsDoubleTapSprinting);
+
+        // Release Right briefly (< 280ms window)
+        _input.HandleKeyUp("ArrowRight");
+        _input.AdvanceFrame();
+        _player.Update(0.05f, _input, _grid);
+        Assert.False(_player.IsDoubleTapSprinting);
+
+        // Second tap Right & hold -> activates double-tap Sprint!
+        _input.HandleKeyDown("ArrowRight");
+        for (int i = 0; i < 10; i++)
+        {
+            _input.AdvanceFrame();
+            _player.Update(0.05f, _input, _grid);
+        }
+        Assert.True(_player.IsDoubleTapSprinting, "Double-tap Right within window must activate sprint.");
+        Assert.Equal(PhysicsConstants.RunSpeed, _player.Velocity.X, tolerance: 0.5f);
+
+        // Releasing Right immediately cancels double-tap Sprint
+        _input.HandleKeyUp("ArrowRight");
+        _input.AdvanceFrame();
+        _player.Update(0.05f, _input, _grid);
+        Assert.False(_player.IsDoubleTapSprinting);
+    }
+
+    [Fact]
+    public void Update_DoubleTapLeft_ActivatesSprint_WhileDirectionReversalOrSlowTapDoesNot()
+    {
+        // Give ample horizontal runway to the left of starting position
+        _player.Position = new Vector2f(220, _player.Position.Y);
+
+        // Quick tap Right then quick tap Left (turning around) must NOT falsely trigger sprint
+        _input.HandleKeyDown("ArrowRight");
+        _input.AdvanceFrame();
+        _player.Update(0.05f, _input, _grid);
+        _input.HandleKeyUp("ArrowRight");
+        _input.HandleKeyDown("ArrowLeft");
+        _input.AdvanceFrame();
+        _player.Update(0.05f, _input, _grid);
+        Assert.False(_player.IsDoubleTapSprinting, "Switching Right->Left must not trigger double-tap sprint.");
+
+        // Release Left, wait > DoubleTapSprintWindow (0.40s), then press Left again -> still walk speed
+        _input.HandleKeyUp("ArrowLeft");
+        _input.AdvanceFrame();
+        _player.Update(0.40f, _input, _grid);
+        _input.HandleKeyDown("ArrowLeft");
+        _input.AdvanceFrame();
+        _player.Update(0.05f, _input, _grid);
+        Assert.False(_player.IsDoubleTapSprinting, "Slow second tap outside 280ms window must not trigger sprint.");
+
+        // Now quick release + second tap Left within window -> triggers Left sprint!
+        _input.HandleKeyUp("ArrowLeft");
+        _input.AdvanceFrame();
+        _player.Update(0.05f, _input, _grid);
+        _input.HandleKeyDown("ArrowLeft");
+        for (int i = 0; i < 10; i++)
+        {
+            _input.AdvanceFrame();
+            _player.Update(0.05f, _input, _grid);
+        }
+        Assert.True(_player.IsDoubleTapSprinting);
+        Assert.Equal(-PhysicsConstants.RunSpeed, _player.Velocity.X, tolerance: 0.5f);
+    }
 }

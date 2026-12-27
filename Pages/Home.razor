@@ -96,7 +96,7 @@
             <div class="control-col">
                 <strong>CONTROLS</strong>
                 <ul>
-                    <li><kbd>&larr;</kbd> <kbd>&rarr;</kbd> : Move left / right</li>
+                    <li><kbd>&larr;</kbd> <kbd>&rarr;</kbd> : Move left / right (double-tap to Sprint)</li>
                     <li><kbd>&uarr;</kbd> <kbd>&darr;</kbd> : Climb ladders / Crouch (<kbd>&darr;</kbd>) / Fly</li>
                     <li><kbd>Shift</kbd> : Run faster</li>
                     <li><kbd>Ctrl</kbd> : Jump (<kbd>&darr;</kbd> + <kbd>Ctrl</kbd> drop through platform)</li>
@@ -104,6 +104,7 @@
                     <li><kbd>Tab</kbd> : Mini-Map (staged themes)</li>
                     <li><kbd>P</kbd> : Pause / Resume</li>
                     <li><kbd>S</kbd> / <kbd>M</kbd> : Toggle Sound Effects / Music</li>
+                    <li><kbd>ARCADE</kbd> : Stick Move · <kbd>A</kbd> Jump · <kbd>B</kbd> Shoot · <kbd>X</kbd> Run · <kbd>Y</kbd>/<kbd>Sel</kbd> Map · <kbd>Start</kbd> Pause/Respawn (<kbd>Sel</kbd>+<kbd>&larr;</kbd>/<kbd>&rarr;</kbd> Theme)</li>
                 </ul>
             </div>
         </div>
@@ -398,6 +399,67 @@
     [JSInvokable]
     public void OnBlur() => _engine?.Input.Reset();
 
+    [JSInvokable]
+    public void OnGamepadConnectionChanged(bool connected, string? deviceName)
+    {
+        if (_engine != null)
+        {
+            _engine.ShowNotification(
+                connected ? "ARCADE STICK CONNECTED!" : "ARCADE STICK DISCONNECTED",
+                2.4f,
+                connected ? EgaColorIndex.BrightGreen : EgaColorIndex.Yellow);
+        }
+        ShowNotification(connected
+            ? $"Arcade Stick connected ({(string.IsNullOrWhiteSpace(deviceName) ? "Gamepad" : deviceName)}) — ready alongside keyboard!"
+            : "Arcade Stick disconnected.");
+    }
+
+    [JSInvokable]
+    public async Task OnGamepadCommand(string command)
+    {
+        if (_engine == null) return;
+        switch (command)
+        {
+            case "start":
+                if (_engine.IsGameOver || _engine.StageClearTransitionTimer > 0f || _engine.IsCheatPopupOpen)
+                {
+                    _engine.Input.HandleKeyDown("Enter");
+                    _engine.Input.HandleKeyUp("Enter");
+                }
+                else if (_engine.IsMinimapOpen)
+                {
+                    _engine.Input.HandleKeyDown("Tab");
+                    _engine.Input.HandleKeyUp("Tab");
+                }
+                else
+                {
+                    _engine.Input.HandleKeyDown("KeyP");
+                    _engine.Input.HandleKeyUp("KeyP");
+                }
+                break;
+
+            case "theme_next":
+                await ApplyThemeIndexAsync((_engine.CurrentThemeIndex + 1) % ThemeRegistry.AllThemes.Length);
+                break;
+
+            case "theme_prev":
+                await ApplyThemeIndexAsync((_engine.CurrentThemeIndex - 1 + ThemeRegistry.AllThemes.Length) % ThemeRegistry.AllThemes.Length);
+                break;
+
+            case "random_seed":
+                await RandomizeSeed();
+                break;
+
+            case "toggle_sfx":
+                await ToggleSound();
+                break;
+
+            case "toggle_music":
+                await ToggleBgm();
+                break;
+        }
+    }
+
     private async Task ApplySeed()
     {
         string trimmed = (InputSeed ?? string.Empty).Trim();
@@ -461,20 +523,26 @@
     {
         if (int.TryParse(e.Value?.ToString(), out int themeIdx))
         {
-            _engine?.SetTheme(themeIdx);
-            if (_engine != null)
-            {
-                _lastSyncedCheckpointVersion = _engine.StageCheckpointVersion;
-            }
-            string activeSeed = _engine?.CurrentSeed ?? InputSeed;
-            string activeThemeSlug = ThemeRegistry.GetSlug(SelectedThemeIndex);
-            await JSRuntime.InvokeVoidAsync("gameInterop.setTheme", CurrentThemeName);
-            await JSRuntime.InvokeVoidAsync("gameInterop.setLastTheme", activeThemeSlug);
-            await JSRuntime.InvokeVoidAsync("gameInterop.updateUrlParams", activeSeed, activeThemeSlug);
-            await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
-            ShowNotification($"Switched visual theme to '{CurrentThemeName}'!");
-            StateHasChanged();
+            await ApplyThemeIndexAsync(themeIdx);
         }
+    }
+
+    private async Task ApplyThemeIndexAsync(int themeIdx)
+    {
+        if (themeIdx < 0 || themeIdx >= ThemeRegistry.AllThemes.Length) return;
+        _engine?.SetTheme(themeIdx);
+        if (_engine != null)
+        {
+            _lastSyncedCheckpointVersion = _engine.StageCheckpointVersion;
+        }
+        string activeSeed = _engine?.CurrentSeed ?? InputSeed;
+        string activeThemeSlug = ThemeRegistry.GetSlug(SelectedThemeIndex);
+        await JSRuntime.InvokeVoidAsync("gameInterop.setTheme", CurrentThemeName);
+        await JSRuntime.InvokeVoidAsync("gameInterop.setLastTheme", activeThemeSlug);
+        await JSRuntime.InvokeVoidAsync("gameInterop.updateUrlParams", activeSeed, activeThemeSlug);
+        await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
+        ShowNotification($"Switched visual theme to '{CurrentThemeName}'!");
+        StateHasChanged();
     }
 
     private async Task ResetStageProgress()

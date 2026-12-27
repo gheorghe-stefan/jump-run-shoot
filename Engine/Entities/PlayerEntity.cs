@@ -76,6 +76,14 @@ public sealed class PlayerEntity
     public float DropThroughTimer = 0.0f;
     public AudioEvent PendingAudioEvents = AudioEvent.None;
 
+    // Arcade double-tap sprint (flick Left-Left or Right-Right & hold within 280ms to sprint)
+    public const float DoubleTapSprintWindow = 0.28f;
+    public bool IsDoubleTapSprinting { get; private set; }
+    private float _doubleTapWindowTimer = 0.0f;
+    private int _lastTapDir = 0; // -1 = Left, +1 = Right, 0 = None
+    private bool _prevMoveLeft = false;
+    private bool _prevMoveRight = false;
+
     public bool UsesWideCaterpillarBox => IsLowProfile && !IsFlying && !IsClimbing;
     public bool UsesCompactFlightBox => (IsCompactFlight || IsButterflyForm) && IsFlying;
 
@@ -140,6 +148,11 @@ public sealed class PlayerEntity
         IsClimbingDown = false;
         StepTimer = 0.0f;
         PendingAudioEvents = AudioEvent.None;
+        IsDoubleTapSprinting = false;
+        _doubleTapWindowTimer = 0.0f;
+        _lastTapDir = 0;
+        _prevMoveLeft = false;
+        _prevMoveRight = false;
     }
 
     public void ClearKeycards()
@@ -257,7 +270,56 @@ public sealed class PlayerEntity
 
         bool moveLeft = input.IsDown(GameAction.MoveLeft);
         bool moveRight = input.IsDown(GameAction.MoveRight);
-        bool isRunning = input.IsDown(GameAction.Run);
+
+        // Double-tap Left/Right & hold to Sprint (works for both Arcade Joystick & Keyboard Arrows!)
+        // Requires a true rising edge (released -> pressed again within 280ms) so continuous holds never false-trigger.
+        if (_doubleTapWindowTimer > 0.0f)
+        {
+            _doubleTapWindowTimer = MathF.Max(0.0f, _doubleTapWindowTimer - dt);
+        }
+
+        bool rightRisingEdge = moveRight && !_prevMoveRight && !moveLeft;
+        bool leftRisingEdge = moveLeft && !_prevMoveLeft && !moveRight;
+
+        if (rightRisingEdge)
+        {
+            if (_lastTapDir == 1 && _doubleTapWindowTimer > 0.0f)
+            {
+                IsDoubleTapSprinting = true;
+            }
+            else
+            {
+                _lastTapDir = 1;
+                _doubleTapWindowTimer = DoubleTapSprintWindow;
+            }
+        }
+        else if (leftRisingEdge)
+        {
+            if (_lastTapDir == -1 && _doubleTapWindowTimer > 0.0f)
+            {
+                IsDoubleTapSprinting = true;
+            }
+            else
+            {
+                _lastTapDir = -1;
+                _doubleTapWindowTimer = DoubleTapSprintWindow;
+            }
+        }
+
+        if (IsDoubleTapSprinting)
+        {
+            if ((_lastTapDir == 1 && !moveRight) || (_lastTapDir == -1 && !moveLeft) || (moveLeft && moveRight))
+            {
+                IsDoubleTapSprinting = false;
+                _lastTapDir = 0;
+                _doubleTapWindowTimer = 0.0f;
+            }
+        }
+
+        _prevMoveLeft = moveLeft;
+        _prevMoveRight = moveRight;
+
+        bool isRunning = input.IsDown(GameAction.Run) || IsDoubleTapSprinting;
         bool moveDown = input.IsDown(GameAction.MoveDown);
         bool moveUp = input.IsDown(GameAction.MoveUp);
         bool jumpPressed = input.JustPressed(GameAction.Jump);
