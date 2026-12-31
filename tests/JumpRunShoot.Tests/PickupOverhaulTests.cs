@@ -105,7 +105,7 @@ public class PickupOverhaulTests
     }
 
     [Fact]
-    public void Tier3RelicPickup_UnleashesShockwaveKillingNearbyFoesAndCrates_OrGrantsUpgradeWhenQuiet()
+    public void Tier3RelicPickup_IsCollectableAndActivatedByKeyO_KillingScreenFoesAndCrates_OrGrantsUpgradeWhenQuiet()
     {
         var engine = new GameEngine("RELIC_SHOCKWAVE_TEST");
         engine.SetTheme(1); // Forest
@@ -122,32 +122,78 @@ public class PickupOverhaulTests
         engine.Player.Position = new Vector2f(8 * ts, 24 * ts - 24f);
         engine.Player.IsGrounded = true;
 
-        // Place nearby monster (60px away), distant monster (240px away), and nearby crate (32px away)
+        // Place nearby monster (60px away), on-screen monster (180px away), distant monster (340px away), and nearby crate (32px away)
         engine.Monsters[0].Spawn(0, MonsterType.HeavyGuard, new Vector2f(8 * ts + 60f, 24 * ts - 26f), platformY: 24 * ts);
-        engine.Monsters[1].Spawn(1, MonsterType.PatrolDroid, new Vector2f(8 * ts + 240f, 24 * ts - 14f), platformY: 24 * ts);
+        engine.Monsters[1].Spawn(1, MonsterType.PatrolDroid, new Vector2f(8 * ts + 340f, 24 * ts - 14f), platformY: 24 * ts);
         engine.Grid.SetTile(10, 23, TileType.Crate);
 
-        // Grab Tier-3 Relic -> blasts nearby HeavyGuard & nearby Crate, spares distant PatrolDroid!
+        // 1. Grab Tier-3 Relic -> collected into ScreenNukeCharges (does NOT fire automatically!)
         engine.Pickups[0].Spawn(PickupType.GoldCartridge, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 10));
         engine.Update(0.016f);
 
-        Assert.True(engine.ShockwaveTimer > 0f, "Tier-3 Relic must trigger expanding shockwave ring FX.");
-        Assert.False(engine.Monsters[0].IsActive, "Nearby monster within 160px must be blasted by Relic shockwave.");
-        Assert.True(engine.Monsters[1].IsActive, "Distant monster beyond 160px should remain outside blast radius.");
+        Assert.Equal(1, engine.Player.ScreenNukeCharges);
+        Assert.Equal(0f, engine.ShockwaveTimer);
+        Assert.True(engine.Monsters[0].IsActive, "Collected relic must wait for player to press [O].");
+        Assert.Equal(TileType.Crate, engine.Grid.GetTile(10, 23));
+
+        // 2. Press [O] -> triggers shockwave, blasts nearby HeavyGuard & Crate, spares distant PatrolDroid!
+        engine.Input.HandleKeyDown("KeyO");
+        engine.Update(0.016f);
+        engine.Input.HandleKeyUp("KeyO");
+
+        Assert.Equal(0, engine.Player.ScreenNukeCharges);
+        Assert.True(engine.ShockwaveTimer > 0f, "Pressing [O] must trigger expanding shockwave ring FX.");
+        Assert.False(engine.Monsters[0].IsActive, "On-screen monster must be blasted by Relic shockwave.");
+        Assert.True(engine.Monsters[1].IsActive, "Distant monster beyond blast radius should remain untouched.");
         Assert.Equal(TileType.Empty, engine.Grid.GetTile(10, 23));
 
         // Render shockwave ring & HUD with armor pips + energy charge cleanly
         engine.Player.ArmorPips = 2;
         engine.Player.EnergyCharge = 5;
+        engine.Player.ScreenNukeCharges = 1;
         engine.Render();
 
-        // Grabbing a Tier-3 Relic in a quiet area (no nearby foes) grants a missing powerup upgrade!
+        // 3. Collect and activate with [O] in a quiet area (no nearby foes) -> grants a missing powerup upgrade!
         engine.Monsters[1].IsActive = false;
         engine.Player.HasSpreadShot = false;
-        engine.Pickups[0].Spawn(PickupType.GoldCartridge, new Vector2f(engine.Player.Position.X + 2, engine.Player.Position.Y + 10));
+        engine.Input.HandleKeyDown("KeyO");
         engine.Update(0.016f);
+        engine.Input.HandleKeyUp("KeyO");
 
-        Assert.True(engine.Player.HasSpreadShot, "Relic collected with no enemies nearby must grant a missing powerup upgrade.");
+        Assert.True(engine.Player.HasSpreadShot, "Relic activated with no enemies nearby must grant a missing powerup upgrade.");
+    }
+
+    [Fact]
+    public void ShootableCrate_WithHiddenPowerup_RendersVisibleLootAndReleasesPickupWhenShot()
+    {
+        var engine = new GameEngine("CRATE_LOOT_TEST");
+        engine.SetTheme(4); // Polar Adventure
+        int ts = PhysicsConstants.TileSize;
+        for (int i = 0; i < engine.Monsters.Length; i++) engine.Monsters[i].IsActive = false;
+        for (int i = 0; i < engine.Pickups.Length; i++) engine.Pickups[i].IsActive = false;
+
+        engine.Grid.SetTile(12, 23, TileType.Crate);
+        engine.Grid.SetTile(12, 24, TileType.Solid);
+        engine.SetCrateLoot(12, 23, PickupType.SpreadShot);
+        Assert.True(engine.TryGetCrateLoot(12, 23, out var peek) && peek == PickupType.SpreadShot);
+
+        engine.Camera.SnapTo(new Vector2f(12 * ts, 23 * ts));
+        engine.Render(); // Must draw visible powerup overlay inside crate without error
+
+        engine.DestroyCrate(12, 23);
+        Assert.Equal(TileType.Empty, engine.Grid.GetTile(12, 23));
+        Assert.False(engine.TryGetCrateLoot(12, 23, out _));
+
+        bool foundSpreadPickup = false;
+        for (int i = 0; i < engine.Pickups.Length; i++)
+        {
+            if (engine.Pickups[i].IsActive && engine.Pickups[i].Type == PickupType.SpreadShot)
+            {
+                foundSpreadPickup = true;
+                break;
+            }
+        }
+        Assert.True(foundSpreadPickup, "Shooting a loot crate must release its visible powerup as a grabbable pickup.");
     }
 
     [Fact]

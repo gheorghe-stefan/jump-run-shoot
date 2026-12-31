@@ -37,6 +37,8 @@ public sealed class PlayerEntity
     public int EnergyCharge = 0;
     public int ArmorPips = 0;
     public bool LastHitAbsorbedByArmor = false;
+    public int ScreenNukeCharges = 0;
+    public const int MaxScreenNukeCharges = 9;
     public int Score = 0;
     public const float PostHitInvulnerabilityDuration = 2.0f; // Increased temporary i-frames after taking damage
     public const float InvulnerabilityPowerupDuration = 10.0f; // 10s temporary invulnerability powerup per pickup
@@ -119,6 +121,7 @@ public sealed class PlayerEntity
         EnergyCharge = 0;
         ArmorPips = 0;
         LastHitAbsorbedByArmor = false;
+        ScreenNukeCharges = 0;
         Score = 0;
         IsFlying = false;
         InvulnerabilityTimer = 0.0f;
@@ -248,7 +251,7 @@ public sealed class PlayerEntity
         return hasOneWay;
     }
 
-    public void Update(float dt, IInputSource input, ITileMap grid, bool allowCrouch = true)
+    public void Update(float dt, IInputSource input, ITileMap grid, bool allowCrouch = true, bool allowShoot = true)
     {
         AnimTimer += dt;
         if (ShootAnimTimer > 0) ShootAnimTimer = MathF.Max(0.0f, ShootAnimTimer - dt);
@@ -324,7 +327,7 @@ public sealed class PlayerEntity
         bool moveUp = input.IsDown(GameAction.MoveUp);
         bool jumpPressed = input.JustPressed(GameAction.Jump);
         bool jumpReleased = input.JustReleased(GameAction.Jump);
-        bool shootPressed = input.JustPressed(GameAction.Shoot) || (HasRapidFire && input.IsDown(GameAction.Shoot));
+        bool shootPressed = allowShoot && (input.JustPressed(GameAction.Shoot) || (HasRapidFire && input.IsDown(GameAction.Shoot)));
 
         // Shooting Trigger
         if (shootPressed && ShootCooldown <= 0)

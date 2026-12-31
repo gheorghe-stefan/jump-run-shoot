@@ -55,6 +55,7 @@ window.gameInterop = {
         left: false,
         right: false,
         up: false,
+        a: false,
         b: false,
         y: false
     },
@@ -213,6 +214,7 @@ window.gameInterop = {
         this.gamepadPrevMeta.left = false;
         this.gamepadPrevMeta.right = false;
         this.gamepadPrevMeta.up = false;
+        this.gamepadPrevMeta.a = false;
         this.gamepadPrevMeta.b = false;
         this.gamepadPrevMeta.y = false;
     },
@@ -316,6 +318,9 @@ window.gameInterop = {
             } else if (btnY && !prev.y) {
                 prev.selectComboUsed = true;
                 this.dotNetHelper.invokeMethodAsync("OnGamepadCommand", "toggle_music");
+            } else if (btnA && !prev.a) {
+                prev.selectComboUsed = true;
+                this.pulseKey("KeyO");
             }
 
             // Suppress gameplay movement/actions while holding Select for a host combo
@@ -355,6 +360,7 @@ window.gameInterop = {
         prev.left = left;
         prev.right = right;
         prev.up = up;
+        prev.a = btnA;
         prev.b = btnB;
         prev.y = btnY;
     },

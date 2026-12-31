@@ -872,6 +872,88 @@ public static class MazeFortressGenerator
             }
         }
 
+        // 12c. Add extra shootable boxes inside rooms & seed visible powerup loot inside boxes!
+        var crateLoot = new Dictionary<(int Col, int Row), PickupType>();
+        var crateLootPool = new[]
+        {
+            PickupType.RapidFire,
+            PickupType.SpreadShot,
+            PickupType.PiercingPlasma,
+            isZeroGravity ? PickupType.ItemMagnet : PickupType.HighJumpBoots,
+            PickupType.Invulnerability,
+            PickupType.GoldCartridge,
+            PickupType.MedKit
+        };
+        int crateLootCursor = 0;
+
+        for (int rr = 0; rr < roomRows; rr++)
+        {
+            int topRow = GetRoomInteriorTop(rr);
+            int floorRow = GetRoomFloorRow(rr);
+            for (int rc = 0; rc < roomCols; rc++)
+            {
+                if (isBossCell[rc, rr]) continue;
+                int x0 = GetRoomInteriorLeft(rc);
+                int x1 = GetRoomInteriorRight(rc);
+
+                // Add 1 extra shootable crate in most non-spawn rooms (strictly clear of doors/shafts/keys/pickups/monsters!)
+                if (rng.NextBool(0.65f) && !(rc == spawnRc && rr == spawnRr))
+                {
+                    int extraCol = x0 + rng.NextInt(2, RoomWidth - 3);
+                    if (!IsColumnProtected(rc, rr, extraCol) &&
+                        GetT(extraCol, floorRow - 1) == TileType.Empty &&
+                        GetT(extraCol, floorRow) is TileType.Solid or TileType.OneWayPlatform)
+                    {
+                        float crateMinX = extraCol * ts - 2f;
+                        float crateMaxX = (extraCol + 1) * ts + 2f;
+                        float crateMinY = (floorRow - 1) * ts - 2f;
+                        float crateMaxY = floorRow * ts + 2f;
+
+                        bool occupied = false;
+                        for (int p = 0; p < pickupSpawns.Count; p++)
+                        {
+                            var ps = pickupSpawns[p];
+                            if (ps.Position.X + PickupItem.Width > crateMinX && ps.Position.X < crateMaxX &&
+                                ps.Position.Y + PickupItem.Height > crateMinY && ps.Position.Y < crateMaxY)
+                            {
+                                occupied = true;
+                                break;
+                            }
+                        }
+                        for (int m = 0; m < monsterSpawns.Count && !occupied; m++)
+                        {
+                            var ms = monsterSpawns[m];
+                            float mw = ms.Type == MonsterType.MechaHound ? 24f : (ms.Type == MonsterType.HeavyGuard ? 16f : 14f);
+                            float mh = ms.Type == MonsterType.HeavyGuard ? 26f : 14f;
+                            if (ms.Position.X + mw > crateMinX && ms.Position.X < crateMaxX &&
+                                ms.Position.Y + mh > crateMinY && ms.Position.Y < crateMaxY)
+                            {
+                                occupied = true;
+                                break;
+                            }
+                        }
+
+                        if (!occupied)
+                        {
+                            SetT(extraCol, floorRow - 1, TileType.Crate);
+                        }
+                    }
+                }
+
+                // Assign visible powerup loot inside ~30% of shootable crates in this room
+                for (int r = topRow; r < floorRow; r++)
+                {
+                    for (int c = x0; c <= x1; c++)
+                    {
+                        if (GetT(c, r) == TileType.Crate && !crateLoot.ContainsKey((c, r)) && rng.NextBool(0.32f))
+                        {
+                            crateLoot[(c, r)] = crateLootPool[(crateLootCursor++) % crateLootPool.Length];
+                        }
+                    }
+                }
+            }
+        }
+
         // 13. Compute Spawn Position & Boss Chamber descriptor
         int spawnCol = GetRoomInteriorLeft(spawnRc) + 2;
         int spawnFloorRow = GetRoomFloorRow(spawnRr);
@@ -905,7 +987,8 @@ public static class MazeFortressGenerator
             blueKeyPos,
             monsterSpawns,
             pickupSpawns,
-            shootableCrateDoorCount);
+            shootableCrateDoorCount,
+            crateLoot);
     }
 
     public static int GetRoomInteriorLeft(int rc) => 1 + rc * RoomWidth;

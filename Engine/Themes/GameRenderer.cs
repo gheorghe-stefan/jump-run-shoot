@@ -980,6 +980,42 @@ public static class GameRenderer
         fb.DrawSprite(sprite, screenX, screenY + bobOffset);
     }
 
+    /// <summary>
+    /// Draws a visible powerup preview right inside a shootable crate so players can see from outside
+    /// which boxes hide powerups before shooting them open.
+    /// </summary>
+    public static void DrawCrateLootOverlay(
+        FrameBuffer fb,
+        ThemeAssetPack assets,
+        PickupType lootType,
+        int crateScreenX,
+        int crateScreenY,
+        float animTimer)
+    {
+        if (crateScreenX < -16 || crateScreenX > 320 || crateScreenY < -16 || crateScreenY > 200) return;
+
+        int glintFrame = Math.Abs((int)(animTimer * 5)) % 2;
+        EgaSprite sprite = lootType switch
+        {
+            PickupType.GoldCartridge => assets.GoldCartridge[glintFrame % assets.GoldCartridge.Length],
+            PickupType.MedKit => assets.MedKit[glintFrame % assets.MedKit.Length],
+            PickupType.RapidFire => assets.RapidFireBadge,
+            PickupType.HighJumpBoots => assets.ZeroGravity ? (assets.ItemMagnetBadge ?? assets.HighJumpBadge) : assets.HighJumpBadge,
+            PickupType.ItemMagnet => assets.ItemMagnetBadge ?? assets.HighJumpBadge,
+            PickupType.SpeedDash => assets.PiercingPlasmaBadge ?? assets.SpeedDashBadge,
+            PickupType.Invulnerability => assets.InvulnerabilityBadge,
+            PickupType.PiercingPlasma => assets.PiercingPlasmaBadge ?? assets.SpeedDashBadge,
+            PickupType.SpreadShot => assets.SpreadShotBadge ?? assets.RapidFireBadge,
+            _ => assets.BlueGem[0]
+        };
+
+        // Crisp 1px pulsing highlight border + dark inner cutout so the powerup reads clearly inside the crate
+        bool pulse = ((int)(animTimer * 6) % 2 == 0);
+        fb.DrawRect(crateScreenX + 1, crateScreenY + 1, 14, 14, pulse ? EgaColorIndex.Yellow : EgaColorIndex.BrightWhite);
+        fb.FillRect(crateScreenX + 2, crateScreenY + 2, 12, 12, EgaColorIndex.Black);
+        fb.DrawSprite(sprite, crateScreenX + (16 - sprite.Width) / 2, crateScreenY + (16 - sprite.Height) / 2);
+    }
+
     public static string FormatInvulnerabilityCounterText(float seconds, bool minimized)
     {
         string formatted = MathF.Max(0.0f, seconds).ToString("0.0", CultureInfo.InvariantCulture);
@@ -1085,6 +1121,13 @@ public static class GameRenderer
         {
             fb.DrawSprite(assets.InvulnerabilityBadge, badgeX, 1);
             badgeX += 15;
+        }
+        if (player.ScreenNukeCharges > 0 && badgeX <= 296)
+        {
+            var nukeSpr = assets.GoldCartridge[0];
+            fb.DrawSprite(nukeSpr, badgeX, 1);
+            fb.DrawText(badgeX + 13, 4, $"{player.ScreenNukeCharges}", EgaColorIndex.Yellow);
+            badgeX += 22;
         }
 
         string cheatStatus = "";
@@ -1192,7 +1235,7 @@ public static class GameRenderer
 
         string title = $"STAGE {maze.StageNumber} MAP";
         fb.DrawText(boxX + 6, boxY + 4, title, EgaColorIndex.Yellow);
-        const string closeHint = "[TAB] RESUME";
+        const string closeHint = "[TAB] CLOSE";
         fb.DrawText(boxX + boxW - closeHint.Length * 8 - 6, boxY + 4, closeHint, EgaColorIndex.BrightCyan);
 
         // Interior map canvas: 304 x 128 px (fits up to 152x64 tiles at exact 2x2 px/tile)
@@ -1210,22 +1253,18 @@ public static class GameRenderer
         int originX = mapAreaX + (mapAreaW - drawW) / 2;
         int originY = mapAreaY + (mapAreaH - drawH) / 2;
 
-        // 1. Live tile geometry (walls, platforms, ladders, crates, and active colored security doors)
+        // 1. Background pass: non-solid geometry (platforms, ladders, crates, and active colored security doors)
         for (int r = 0; r < maze.HeightTiles; r++)
         {
             int py = originY + r * scale;
             for (int c = 0; c < maze.WidthTiles; c++)
             {
                 TileType t = grid.GetTile(c, r);
-                if (t == TileType.Empty) continue;
+                if (t == TileType.Empty || t is TileType.Solid or TileType.Border) continue;
                 int px = originX + c * scale;
 
                 switch (t)
                 {
-                    case TileType.Solid:
-                    case TileType.Border:
-                        fb.FillRect(px, py, scale, scale, EgaColorIndex.DarkGray);
-                        break;
                     case TileType.OneWayPlatform:
                         fb.DrawHLine(px, py, scale, EgaColorIndex.Blue);
                         break;
@@ -1263,23 +1302,28 @@ public static class GameRenderer
         int ts = PhysicsConstants.TileSize;
         bool blink = ((int)(pulseTimer * 5.0f) % 2 == 0);
 
-        // 3. Uncollected major Powerups (excluding ordinary bonuses)
+        // 3. Uncollected major Powerups (strictly drawn strictly inside their tile before solid walls/floors!)
         for (int i = 0; i < maze.PickupSpawns.Count; i++)
         {
             var sp = maze.PickupSpawns[i];
             if (sp.Collected || !IsMinimapPowerup(sp.Type)) continue;
 
-            int px = originX + (int)MathF.Floor((sp.Position.X + PickupItem.Width * 0.5f) / ts * scale);
-            int py = originY + (int)MathF.Floor((sp.Position.Y + PickupItem.Height * 0.5f) / ts * scale);
+            int tc = Math.Clamp((int)MathF.Floor((sp.Position.X + PickupItem.Width * 0.5f) / ts), 0, maze.WidthTiles - 1);
+            int tr = Math.Clamp((int)MathF.Floor((sp.Position.Y + PickupItem.Height * 0.5f) / ts), 0, maze.HeightTiles - 1);
+            int px = originX + tc * scale;
+            int py = originY + tr * scale;
             EgaColorIndex pCol = sp.Type == PickupType.Invulnerability
                 ? EgaColorIndex.BrightMagenta
                 : EgaColorIndex.Yellow;
 
-            fb.FillRect(px - 1, py - 1, 3, 3, pCol);
-            fb.SetPixel(px, py, EgaColorIndex.BrightWhite);
+            fb.FillRect(px, py, scale, scale, pCol);
+            if (scale >= 2 && blink)
+            {
+                fb.SetPixel(px, py, EgaColorIndex.BrightWhite);
+            }
         }
 
-        // 4. Uncollected Colored Keycards
+        // 4. Uncollected Colored Keycards (drawn BEFORE solid walls/floors so floors beneath keys are NEVER hidden!)
         for (int i = 0; i < maze.PickupSpawns.Count; i++)
         {
             var sp = maze.PickupSpawns[i];
@@ -1294,29 +1338,44 @@ public static class GameRenderer
             };
             if (!keyCol.HasValue) continue;
 
-            int kx = originX + (int)MathF.Floor((sp.Position.X + PickupItem.Width * 0.5f) / ts * scale);
-            int ky = originY + (int)MathF.Floor((sp.Position.Y + PickupItem.Height * 0.5f) / ts * scale);
-            fb.FillRect(kx - 2, ky - 2, 5, 5, EgaColorIndex.Black);
-            fb.FillRect(kx - 1, ky - 1, 3, 3, keyCol.Value);
-            if (blink)
+            int tc = Math.Clamp((int)MathF.Floor((sp.Position.X + PickupItem.Width * 0.5f) / ts), 0, maze.WidthTiles - 1);
+            int tr = Math.Clamp((int)MathF.Floor((sp.Position.Y + PickupItem.Height * 0.5f) / ts), 0, maze.HeightTiles - 1);
+            int kx = originX + tc * scale;
+            int ky = originY + tr * scale;
+            fb.FillRect(kx, ky, scale, scale, keyCol.Value);
+            if (scale >= 2 && blink)
             {
                 fb.SetPixel(kx, ky, EgaColorIndex.BrightWhite);
             }
         }
 
-        // 5. Current Player Position (prominent pulsing bright crosshair)
+        // 5. PRIORITY PASS: Draw all Solid & Border walls/floors/ceilings ON TOP of keys/powerups
+        // so floors and ceilings always remain 100% solid and never look open beneath a key!
+        for (int r = 0; r < maze.HeightTiles; r++)
+        {
+            int py = originY + r * scale;
+            for (int c = 0; c < maze.WidthTiles; c++)
+            {
+                TileType t = grid.GetTile(c, r);
+                if (t is TileType.Solid or TileType.Border)
+                {
+                    int px = originX + c * scale;
+                    fb.FillRect(px, py, scale, scale, EgaColorIndex.DarkGray);
+                }
+            }
+        }
+
+        // 6. Current Player Position (prominent pulsing bright crosshair, clipped to avoid hiding floors)
         var pBox = player.BoundingBox;
-        int playerMapX = originX + (int)MathF.Floor((pBox.X + pBox.Width * 0.5f) / ts * scale);
-        int playerMapY = originY + (int)MathF.Floor((pBox.Y + pBox.Height * 0.5f) / ts * scale);
+        int playerTc = Math.Clamp((int)MathF.Floor((pBox.X + pBox.Width * 0.5f) / ts), 0, maze.WidthTiles - 1);
+        int playerTr = Math.Clamp((int)MathF.Floor((pBox.Y + pBox.Height * 0.5f) / ts), 0, maze.HeightTiles - 1);
+        int playerMapX = originX + playerTc * scale;
+        int playerMapY = originY + playerTr * scale;
         EgaColorIndex playerOuter = blink ? EgaColorIndex.BrightWhite : EgaColorIndex.Yellow;
         EgaColorIndex playerInner = blink ? EgaColorIndex.Yellow : EgaColorIndex.BrightWhite;
 
-        fb.DrawHLine(playerMapX - 3, playerMapY, 7, EgaColorIndex.Black);
-        fb.DrawVLine(playerMapX, playerMapY - 3, 7, EgaColorIndex.Black);
-        fb.FillRect(playerMapX - 1, playerMapY - 1, 3, 3, playerOuter);
-        fb.DrawHLine(playerMapX - 2, playerMapY, 5, playerOuter);
-        fb.DrawVLine(playerMapX, playerMapY - 2, 5, playerOuter);
-        fb.SetPixel(playerMapX, playerMapY, playerInner);
+        fb.FillRect(playerMapX - 1, playerMapY - 1, scale + 2, scale + 2, playerOuter);
+        fb.FillRect(playerMapX, playerMapY, scale, scale, playerInner);
 
         // 6. Compact 2-row Legend
         int legY1 = 166;

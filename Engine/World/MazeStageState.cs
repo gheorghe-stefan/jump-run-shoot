@@ -63,6 +63,7 @@ public sealed class MazeStageState
 
     public List<MazeMonsterSpawn> MonsterSpawns { get; }
     public List<MazePickupSpawn> PickupSpawns { get; }
+    public Dictionary<(int Col, int Row), PickupType> CrateLoot { get; }
 
     public bool BossSpawned { get; set; }
     public bool BossDefeated { get; set; }
@@ -83,7 +84,8 @@ public sealed class MazeStageState
         Vector2f blueKeyPosition,
         List<MazeMonsterSpawn> monsterSpawns,
         List<MazePickupSpawn> pickupSpawns,
-        int shootableCrateDoorCount)
+        int shootableCrateDoorCount,
+        Dictionary<(int Col, int Row), PickupType>? crateLoot = null)
     {
         StageNumber = stageNumber;
         RoomCols = roomCols;
@@ -100,6 +102,7 @@ public sealed class MazeStageState
         MonsterSpawns = monsterSpawns;
         PickupSpawns = pickupSpawns;
         ShootableCrateDoorCount = shootableCrateDoorCount;
+        CrateLoot = crateLoot ?? new Dictionary<(int Col, int Row), PickupType>();
     }
 
     public bool IsInsideBossChamber(Vector2f worldPos)

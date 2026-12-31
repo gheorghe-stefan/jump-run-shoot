@@ -411,30 +411,58 @@ public class MazeFortressTests
     }
 
     [Fact]
-    public void TabMinimap_TogglesPauseAndResumeOnStagedThemes_IgnoredOnPolarAndNature_AndShowsKeysDoorsPowerupsPlayer()
+    public void TabMinimap_IsLiveDoomStyle_AllowsMovementBlocksShoot_AndWallsOverrideMarkers()
     {
         var engine = new GameEngine("MINIMAP_TEST_SEED");
         Assert.True(engine.IsMazeModeActive);
         Assert.False(engine.IsMinimapOpen);
         Assert.False(engine.IsPaused);
 
-        // Press TAB -> opens minimap and pauses gameplay
+        // Press TAB -> opens live minimap WITHOUT pausing gameplay!
         engine.Input.HandleKeyDown("Tab");
         engine.Update(0.016f);
         engine.Input.HandleKeyUp("Tab");
         Assert.True(engine.IsMinimapOpen);
-        Assert.True(engine.IsPaused);
+        Assert.False(engine.IsPaused);
 
-        // While minimap is open, player movement is frozen
-        var frozenPos = engine.Player.Position;
+        // While minimap is open, player movement IS allowed (Doom-style!), while shooting is disabled
+        var startPos = engine.Player.Position;
         engine.Input.HandleKeyDown("ArrowRight");
-        engine.Update(0.05f);
+        engine.Input.HandleKeyDown("AltLeft");
+        engine.Update(0.10f);
         engine.Input.HandleKeyUp("ArrowRight");
-        Assert.Equal(frozenPos, engine.Player.Position);
+        engine.Input.HandleKeyUp("AltLeft");
+        Assert.True(engine.Player.Position.X > startPos.X, "Player must be able to move while live minimap is open.");
+        Assert.False(engine.Player.PendingShoot, "Shooting must be disabled while live minimap is open.");
 
-        // Render minimap and verify non-empty overlay with bright key/player pixels & powerup filter
+        // Render minimap and verify solid floors underneath every uncollected keycard stay DarkGray (never erased!)
         engine.Render();
         Assert.Equal(EgaPalette.GetRgba(EgaColorIndex.BrightCyan), engine.FrameBuffer.Pixels[18 * FrameBuffer.Width + 10]);
+
+        var maze = engine.ActiveMaze!;
+        int scale = Math.Max(1, Math.Min(304 / Math.Max(1, maze.WidthTiles), 128 / Math.Max(1, maze.HeightTiles)));
+        int originX = 8 + (304 - maze.WidthTiles * scale) / 2;
+        int originY = 33 + (128 - maze.HeightTiles * scale) / 2;
+        int ts = PhysicsConstants.TileSize;
+        uint darkGray = EgaPalette.GetRgba(EgaColorIndex.DarkGray);
+        foreach (var sp in maze.PickupSpawns)
+        {
+            if (sp.Collected) continue;
+            if (sp.Type is not (PickupType.KeycardRed or PickupType.KeycardGreen or PickupType.KeycardBlue)) continue;
+            int kc = (int)MathF.Floor((sp.Position.X + PickupItem.Width * 0.5f) / ts);
+            int kr = (int)MathF.Floor((sp.Position.Y + PickupItem.Height * 0.5f) / ts);
+            if (engine.Grid.GetTile(kc, kr + 1) is TileType.Solid or TileType.Border)
+            {
+                int floorPx = originX + kc * scale;
+                int floorPy = originY + (kr + 1) * scale;
+                uint pixel = engine.FrameBuffer.Pixels[floorPy * FrameBuffer.Width + floorPx];
+                Assert.True(pixel == darkGray || (pixel != EgaPalette.GetRgba(EgaColorIndex.BrightRed)
+                    && pixel != EgaPalette.GetRgba(EgaColorIndex.BrightGreen)
+                    && pixel != EgaPalette.GetRgba(EgaColorIndex.BrightCyan)),
+                    "Keycard marker on minimap must never overwrite the solid floor beneath it.");
+            }
+        }
+
         Assert.True(GameRenderer.IsMinimapPowerup(PickupType.RapidFire));
         Assert.True(GameRenderer.IsMinimapPowerup(PickupType.SpreadShot));
         Assert.True(GameRenderer.IsMinimapPowerup(PickupType.Invulnerability));
@@ -443,7 +471,10 @@ public class MazeFortressTests
         Assert.False(GameRenderer.IsMinimapPowerup(PickupType.GoldCartridge));
         Assert.False(GameRenderer.IsMinimapPowerup(PickupType.MedKit));
 
-        // Press TAB again -> closes minimap and resumes gameplay!
+        // Verify maze generates shootable crates containing visible powerup loot
+        Assert.True(maze.CrateLoot.Count > 0, "Maze stages should hide visible powerups inside shootable crates.");
+
+        // Press TAB again -> closes minimap
         engine.Input.HandleKeyDown("Tab");
         engine.Update(0.016f);
         engine.Input.HandleKeyUp("Tab");

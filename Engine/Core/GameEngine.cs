@@ -36,6 +36,13 @@ public sealed class GameEngine
     private float _lockedDoorNotifyCooldown;
     private readonly HashSet<int> _activeMazeMonsterIndices = new();
     private readonly HashSet<int> _activeMazePickupIndices = new();
+    private readonly Dictionary<(int Col, int Row), PickupType> _crateContents = new();
+
+    public bool TryGetCrateLoot(int col, int row, out PickupType lootType) =>
+        _crateContents.TryGetValue((col, row), out lootType);
+
+    public void SetCrateLoot(int col, int row, PickupType lootType) =>
+        _crateContents[(col, row)] = lootType;
 
     public readonly record struct StageCheckpoint(int Stage, int Score);
     private readonly Dictionary<int, StageCheckpoint> _stageCheckpoints = new();
@@ -438,6 +445,7 @@ public sealed class GameEngine
         _populatedChunks.Clear();
         _activeMazeMonsterIndices.Clear();
         _activeMazePickupIndices.Clear();
+        _crateContents.Clear();
         StageClearTransitionTimer = 0f;
         ShockwaveTimer = 0f;
         _lockedDoorNotifyCooldown = 0f;
@@ -494,6 +502,11 @@ public sealed class GameEngine
         _populatedChunks.Clear();
         _activeMazeMonsterIndices.Clear();
         _activeMazePickupIndices.Clear();
+        _crateContents.Clear();
+        foreach (var kv in ActiveMaze.CrateLoot)
+        {
+            _crateContents[kv.Key] = kv.Value;
+        }
         StageClearTransitionTimer = 0f;
         ShockwaveTimer = 0f;
         _lockedDoorNotifyCooldown = 0f;
@@ -908,14 +921,20 @@ public sealed class GameEngine
         int ceilingSpotIndex = 0;
         var usedCeilingCols = new System.Collections.Generic.List<(int Col, int Row)>();
 
-        // 1. Deterministic Monsters with linear horizontal difficulty scaling (20% reduced density)
-        // As player advances horizontally, monster count, threat types, and durability scale up linearly
+        // 1. Deterministic Monsters with linear horizontal difficulty scaling (20% reduced density;
+        // Nature & Polar modes are kid-friendlier with fewer monsters and far fewer flying birds/drones!)
+        bool isKidFriendlyEndless = !CurrentTheme.UsesMazeStages;
         int minMonsters = Math.Clamp(1 + chunkIndex / 3, 1, 8);
         int maxMonsters = Math.Clamp(2 + (chunkIndex * 2) / 3, 2, 14);
         int rawMonsterCount = rng.NextInt(minMonsters, maxMonsters + 1);
-        int monsterCount = Math.Max(1, (int)MathF.Round(rawMonsterCount * 0.80f));
+        float densityFactor = isKidFriendlyEndless ? 0.50f : 0.80f;
+        int monsterCount = isKidFriendlyEndless && chunkIndex <= 1
+            ? Math.Max(0, (int)MathF.Round(rawMonsterCount * densityFactor))
+            : Math.Max(1, (int)MathF.Round(rawMonsterCount * densityFactor));
 
-        float turretChance = Math.Clamp(0.20f + chunkIndex * 0.025f, 0.20f, 0.50f);
+        float turretChance = isKidFriendlyEndless
+            ? Math.Clamp(0.14f + chunkIndex * 0.015f, 0.14f, 0.30f)
+            : Math.Clamp(0.20f + chunkIndex * 0.025f, 0.20f, 0.50f);
         float heavyGuardThreshold = Math.Clamp(0.05f + chunkIndex * 0.035f, 0.05f, 0.40f);
         float houndThreshold = Math.Clamp(0.20f + chunkIndex * 0.030f, 0.20f, 0.45f);
         int bonusHealth = chunkIndex >= 14 ? 2 : (chunkIndex >= 8 ? 1 : 0);
@@ -952,6 +971,11 @@ public sealed class GameEngine
             if (spotIndex >= platformSpots.Count)
             {
                 // Airspace monster (HoverDrone) when platform spots are exhausted: validate Empty airspace before spawning
+                // In kid-friendly Nature/Polar themes, skip most extra bird/drone spawns so skies stay fair!
+                if (isKidFriendlyEndless && !rng.NextBool(0.30f))
+                {
+                    continue;
+                }
                 for (int attempt = 0; attempt < 8; attempt++)
                 {
                     int localCol = rng.NextInt(2, TileChunk.ChunkWidth - 2);
@@ -977,13 +1001,15 @@ public sealed class GameEngine
             MonsterType mType;
             if (spot.PlatformRow <= 6)
             {
+                if (isKidFriendlyEndless && !rng.NextBool(0.35f)) continue;
                 mType = MonsterType.HoverDrone;
             }
             else if (spot.PlatformRow <= 16)
             {
                 float midRoll = rng.NextFloat();
-                if (midRoll < 0.35f || spot.Width < 2) mType = MonsterType.HoverDrone;
-                else if (midRoll < 0.35f + houndThreshold && spot.Width >= 3) mType = MonsterType.MechaHound;
+                float hoverChance = isKidFriendlyEndless ? 0.12f : 0.35f;
+                if (midRoll < hoverChance || (spot.Width < 2 && !isKidFriendlyEndless)) mType = MonsterType.HoverDrone;
+                else if (midRoll < hoverChance + houndThreshold && spot.Width >= 3) mType = MonsterType.MechaHound;
                 else mType = MonsterType.PatrolDroid;
             }
             else
@@ -1052,7 +1078,8 @@ public sealed class GameEngine
         if (chunkIndex >= 2)
         {
             var skyRng = new DeterministicRandom($"{CurrentSeed}:SKY_DRONES:{chunkIndex}");
-            if (skyRng.NextBool(0.52f))
+            float skyDroneChance = isKidFriendlyEndless ? 0.18f : 0.52f;
+            if (skyRng.NextBool(skyDroneChance))
             {
                 for (int attempt = 0; attempt < 6; attempt++)
                 {
@@ -1064,6 +1091,30 @@ public sealed class GameEngine
                         SpawnMonster(MonsterType.HoverDrone, new Vector2f(chunkWorldX + localCol * ts, skyRow * ts), platformY: 0, bonusHealth: bonusHealth);
                         break;
                     }
+                }
+            }
+        }
+
+        // 1c. Seed visible powerup loot inside ~35% of shootable crates in this chunk
+        var chunkLootRng = new DeterministicRandom($"{CurrentSeed}:CRATE_LOOT:{chunkIndex}");
+        var lootChoices = new[]
+        {
+            PickupType.RapidFire,
+            PickupType.SpreadShot,
+            PickupType.PiercingPlasma,
+            CurrentTheme.ZeroGravity ? PickupType.ItemMagnet : PickupType.HighJumpBoots,
+            PickupType.Invulnerability,
+            PickupType.GoldCartridge,
+            PickupType.MedKit
+        };
+        int startCol = chunkIndex * TileChunk.ChunkWidth;
+        for (int lr = 1; lr < TileChunk.ChunkHeight - 1; lr++)
+        {
+            for (int lc = 0; lc < TileChunk.ChunkWidth; lc++)
+            {
+                if (chunk.GetTile(lc, lr) == TileType.Crate && chunkLootRng.NextBool(0.35f))
+                {
+                    _crateContents[(startCol + lc, lr)] = lootChoices[chunkLootRng.NextInt(0, lootChoices.Length)];
                 }
             }
         }
@@ -1342,6 +1393,12 @@ public sealed class GameEngine
         SpawnCrateBreakEffect(col, row);
         TriggerAudio(AudioEvent.MonsterDie);
 
+        // Release any visible powerup hidden inside this shootable crate!
+        if (_crateContents.Remove((col, row), out var lootType))
+        {
+            ForceSpawnPickup(lootType, new Vector2f(col * ts + 2, row * ts + 2));
+        }
+
         if (CurrentTheme.ZeroGravity)
         {
             return;
@@ -1355,6 +1412,10 @@ public sealed class GameEngine
             {
                 Grid.SetTile(col, r + 1, TileType.Crate);
                 Grid.SetTile(col, r, TileType.Empty);
+                if (_crateContents.Remove((col, r), out var shiftedLoot))
+                {
+                    _crateContents[(col, r + 1)] = shiftedLoot;
+                }
                 topSupportRow = r;
             }
             else
@@ -1501,17 +1562,16 @@ public sealed class GameEngine
             }
         }
 
-        // Staged Theme Mini-Map: TAB toggles full-stage map ON (pausing gameplay) and OFF (resuming gameplay)
+        // Doom-style Live Mini-Map: TAB toggles full-stage map ON/OFF WITHOUT pausing gameplay!
+        // Moving, climbing, jumping & collecting items all work live while shooting is disabled.
         if (IsMazeModeActive && !IsDemoMode && StageClearTransitionTimer <= 0f && Input.IsKeyJustPressed("Tab"))
         {
             IsMinimapOpen = !IsMinimapOpen;
-            IsPaused = IsMinimapOpen;
         }
 
         if (IsMinimapOpen)
         {
             MinimapPulseTimer += dt;
-            return;
         }
 
         // Generic Pause: KeyP exclusively toggles pause state
@@ -1522,6 +1582,14 @@ public sealed class GameEngine
         }
 
         if (IsPaused) return;
+
+        // [O] Activate a collected Screen-Nuke / EMP Relic on demand
+        if (Input.IsKeyJustPressed("KeyO") && !IsMinimapOpen && Player.ScreenNukeCharges > 0)
+        {
+            Player.ScreenNukeCharges--;
+            var pBoxNuke = Player.BoundingBox;
+            TriggerRelicShockwave(new Vector2f(pBoxNuke.X + pBoxNuke.Width * 0.5f, pBoxNuke.Y + pBoxNuke.Height * 0.5f));
+        }
 
         if (CheatsEnabled)
         {
@@ -1672,8 +1740,13 @@ public sealed class GameEngine
             return;
         }
 
-        // 1. Update Player Locomotion & Physics (crouch enabled only in gravity modes when not flying)
-        Player.Update(dt, IsDemoMode && AutoPilot.IsActive ? AutoPilot : Input, Grid, allowCrouch: !CurrentTheme.ZeroGravity && !Player.IsFlying);
+        // 1. Update Player Locomotion & Physics (crouch enabled in gravity modes; shooting disabled while Mini-Map is open)
+        Player.Update(
+            dt,
+            IsDemoMode && AutoPilot.IsActive ? AutoPilot : Input,
+            Grid,
+            allowCrouch: !CurrentTheme.ZeroGravity && !Player.IsFlying,
+            allowShoot: !IsMinimapOpen);
         TryUnlockNearbySecurityDoors();
         if (Player.LastHitAbsorbedByArmor)
         {
@@ -2130,7 +2203,7 @@ public sealed class GameEngine
         ShockwaveOrigin = center;
         ShockwaveTimer = ShockwaveDuration;
 
-        const float monsterBlastRadius = 160.0f;
+        const float monsterBlastRadius = 260.0f; // Full visible 320x184 viewport wipe
         const float bossBlastRadius = 220.0f;
         const int crateBlastTileRadius = 6;
         int ts = PhysicsConstants.TileSize;
@@ -2410,7 +2483,8 @@ public sealed class GameEngine
                         break;
                     case PickupType.GoldCartridge:
                         Player.Score += 500;
-                        TriggerRelicShockwave(new Vector2f(playerCx, playerCy));
+                        Player.ScreenNukeCharges = Math.Min(PlayerEntity.MaxScreenNukeCharges, Player.ScreenNukeCharges + 1);
+                        ShowNotification($"{GetRelicItemName()}! PRESS [O] ({Player.ScreenNukeCharges} READY)", 2.5f, EgaColorIndex.Yellow);
                         break;
                     case PickupType.MedKit:
                         Player.Health = Math.Min(PlayerEntity.MaxHealth, Player.Health + 1);
@@ -2549,6 +2623,10 @@ public sealed class GameEngine
                     int screenX = Camera.WorldToScreenX(c * PhysicsConstants.TileSize);
                     int screenY = Camera.WorldToScreenY(r * PhysicsConstants.TileSize);
                     CurrentTheme.DrawTile(FrameBuffer, type, screenX, screenY, c, r);
+                    if (type == TileType.Crate && _crateContents.TryGetValue((c, r), out var crateLootType))
+                    {
+                        GameRenderer.DrawCrateLootOverlay(FrameBuffer, CurrentTheme.Assets, crateLootType, screenX, screenY, Player.AnimTimer);
+                    }
                 }
             }
         }
