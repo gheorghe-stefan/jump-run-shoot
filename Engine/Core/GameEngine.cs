@@ -936,19 +936,14 @@ public sealed class GameEngine
         var usedCeilingCols = new System.Collections.Generic.List<(int Col, int Row)>();
 
         // 1. Deterministic Monsters with linear horizontal difficulty scaling (20% reduced density;
-        // Nature & Polar modes are kid-friendlier with fewer monsters and far fewer flying birds/drones!)
+        // Nature & Polar modes keep full ground/turret action and only gently reduce flying birds/drones)
         bool isKidFriendlyEndless = !CurrentTheme.UsesMazeStages;
         int minMonsters = Math.Clamp(1 + chunkIndex / 3, 1, 8);
         int maxMonsters = Math.Clamp(2 + (chunkIndex * 2) / 3, 2, 14);
         int rawMonsterCount = rng.NextInt(minMonsters, maxMonsters + 1);
-        float densityFactor = isKidFriendlyEndless ? 0.50f : 0.80f;
-        int monsterCount = isKidFriendlyEndless && chunkIndex <= 1
-            ? Math.Max(0, (int)MathF.Round(rawMonsterCount * densityFactor))
-            : Math.Max(1, (int)MathF.Round(rawMonsterCount * densityFactor));
+        int monsterCount = Math.Max(1, (int)MathF.Round(rawMonsterCount * 0.80f));
 
-        float turretChance = isKidFriendlyEndless
-            ? Math.Clamp(0.14f + chunkIndex * 0.015f, 0.14f, 0.30f)
-            : Math.Clamp(0.20f + chunkIndex * 0.025f, 0.20f, 0.50f);
+        float turretChance = Math.Clamp(0.20f + chunkIndex * 0.025f, 0.20f, 0.50f);
         float heavyGuardThreshold = Math.Clamp(0.05f + chunkIndex * 0.035f, 0.05f, 0.40f);
         float houndThreshold = Math.Clamp(0.20f + chunkIndex * 0.030f, 0.20f, 0.45f);
         int bonusHealth = chunkIndex >= 14 ? 2 : (chunkIndex >= 8 ? 1 : 0);
@@ -985,8 +980,8 @@ public sealed class GameEngine
             if (spotIndex >= platformSpots.Count)
             {
                 // Airspace monster (HoverDrone) when platform spots are exhausted: validate Empty airspace before spawning
-                // In kid-friendly Nature/Polar themes, skip most extra bird/drone spawns so skies stay fair!
-                if (isKidFriendlyEndless && !rng.NextBool(0.30f))
+                // In Nature/Polar themes, gently trim extra flying bird/drone spawns by ~30%
+                if (isKidFriendlyEndless && !rng.NextBool(0.70f))
                 {
                     continue;
                 }
@@ -1015,13 +1010,13 @@ public sealed class GameEngine
             MonsterType mType;
             if (spot.PlatformRow <= 6)
             {
-                if (isKidFriendlyEndless && !rng.NextBool(0.35f)) continue;
+                if (isKidFriendlyEndless && !rng.NextBool(0.70f)) continue;
                 mType = MonsterType.HoverDrone;
             }
             else if (spot.PlatformRow <= 16)
             {
                 float midRoll = rng.NextFloat();
-                float hoverChance = isKidFriendlyEndless ? 0.12f : 0.35f;
+                float hoverChance = isKidFriendlyEndless ? 0.24f : 0.35f;
                 if (midRoll < hoverChance || (spot.Width < 2 && !isKidFriendlyEndless)) mType = MonsterType.HoverDrone;
                 else if (midRoll < hoverChance + houndThreshold && spot.Width >= 3) mType = MonsterType.MechaHound;
                 else mType = MonsterType.PatrolDroid;
