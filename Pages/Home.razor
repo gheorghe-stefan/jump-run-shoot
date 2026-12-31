@@ -36,7 +36,7 @@
             <button class="retro-btn" @onclick="RandomizeSeed">RANDOM</button>
             <button class="retro-btn" @onclick="ToggleSound" title="Toggle Sound Effects [S]">@(IsSoundEnabled ? "SFX: ON" : "SFX: OFF")</button>
             <button class="retro-btn" @onclick="ToggleBgm" title="Toggle Background Music [M]">@(IsMusicPlaying ? "MUSIC: ON" : "MUSIC: OFF")</button>
-            <button class="retro-btn" @onclick="ToggleFullscreen" title="Toggle Fullscreen display mode">@(IsFullscreen ? "FULLSCREEN: ON" : "FULLSCREEN")</button>
+            <button class="retro-btn" @onclick="ToggleFullscreen" title="Toggle Fullscreen display mode [F]">@(IsFullscreen ? "FULLSCREEN: ON" : "FULLSCREEN")</button>
         </div>
     </header>
 
@@ -104,6 +104,7 @@
                     <li><kbd>Z</kbd> : Activate Nova / Screen Nuke</li>
                     <li><kbd>Tab</kbd> : Live Mini-Map (staged themes)</li>
                     <li><kbd>P</kbd> : Pause / Resume</li>
+                    <li><kbd>F</kbd> : Toggle Fullscreen</li>
                     <li><kbd>S</kbd> / <kbd>M</kbd> : Toggle Sound Effects / Music</li>
                     <li><kbd>ARCADE</kbd> : Stick Move · <kbd>A</kbd> Jump · <kbd>B</kbd> Shoot · <kbd>X</kbd> Run · <kbd>Y</kbd>/<kbd>Sel</kbd> Map · <kbd>Start</kbd> Pause/Respawn (<kbd>Sel</kbd>+<kbd>A</kbd> Nuke, <kbd>Sel</kbd>+<kbd>&larr;</kbd>/<kbd>&rarr;</kbd> Theme)</li>
                 </ul>
@@ -491,6 +492,7 @@
                 _engine.ActivateCheats(showPopup: true);
                 InputSeed = _engine.CurrentSeed;
             }
+            await JSRuntime.InvokeVoidAsync("gameInterop.setCheatsEnabled", true);
             await JSRuntime.InvokeVoidAsync("gameInterop.focusCanvas");
             ShowNotification("CHEAT MODE UNLOCKED! Press [ENTER] to close the cheat guide.");
             return;

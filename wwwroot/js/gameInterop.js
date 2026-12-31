@@ -45,6 +45,10 @@ window.gameInterop = {
     ]),
 
     // Dual-source input tracking so Keyboard and Bluetooth/USB Arcade Stick work seamlessly in parallel
+    cheatsEnabled: false,
+    setCheatsEnabled: function (enabled) {
+        this.cheatsEnabled = !!enabled;
+    },
     keyboardHeldKeys: new Set(),
     gamepadHeldKeys: new Set(),
     gamepadConnected: false,
@@ -138,6 +142,11 @@ window.gameInterop = {
         window.addEventListener("keydown", function (e) {
             self.audio.resume();
             if (isFormField(e.target) || isFormField(document.activeElement)) {
+                return;
+            }
+            if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && !self.cheatsEnabled) {
+                e.preventDefault();
+                self.toggleFullscreen("gameCanvasWrapper");
                 return;
             }
             if (self.preventKeys.has(e.code) || (e.altKey && !e.ctrlKey)) {

@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "1.0.2";
-    public const string BuildTag = "Allow shooting while minimap is open + smooth continuous player & monster animations";
+    public const string Version = "1.0.3";
+    public const string BuildTag = "Bind [F] key to toggle Fullscreen synchronously";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";
