@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "1.0.3";
-    public const string BuildTag = "Bind [F] key to toggle Fullscreen synchronously";
+    public const string Version = "1.0.4";
+    public const string BuildTag = "Tap/touch game screen to resume from Pause (tablet + joystick friendly)";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

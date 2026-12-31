@@ -306,6 +306,7 @@ public sealed class GameEngine
     public const string DefaultSeed = "FOO";
     public string CurrentSeed { get; private set; } = DefaultSeed;
     public bool IsPaused { get; set; } = false;
+    public void ResumeFromPause() => IsPaused = false;
     public bool IsGameOver { get; private set; } = false;
     public bool CheatsEnabled { get; set; } = false;
     public bool IsCheatPopupOpen { get; set; } = false;
@@ -2826,11 +2827,11 @@ public sealed class GameEngine
         }
         else if (IsPaused)
         {
-            FrameBuffer.DrawBeveledBox(68, 71, 184, 40, EgaPalette.GetRgba(EgaColorIndex.Black),
+            FrameBuffer.DrawBeveledBox(44, 71, 232, 40, EgaPalette.GetRgba(EgaColorIndex.Black),
                 EgaPalette.GetRgba(EgaColorIndex.BrightWhite), EgaPalette.GetRgba(EgaColorIndex.DarkGray));
             const string pauseText = "* PAUSED *";
             FrameBuffer.DrawText((320 - pauseText.Length * 8) / 2, 80, pauseText, EgaColorIndex.Yellow);
-            const string resumePrompt = "PRESS [P] TO RESUME";
+            const string resumePrompt = "PRESS [P] OR TAP TO RESUME";
             FrameBuffer.DrawText((320 - resumePrompt.Length * 8) / 2, 94, resumePrompt, EgaColorIndex.BrightCyan);
         }
     }

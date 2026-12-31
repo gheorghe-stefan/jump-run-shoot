@@ -402,6 +402,20 @@
     public void OnBlur() => _engine?.Input.Reset();
 
     [JSInvokable]
+    public void OnCanvasTap()
+    {
+        if (_engine == null) return;
+        if (_engine.IsPaused)
+        {
+            _engine.ResumeFromPause();
+        }
+        else if (_engine.IsGameOver && _engine.DeathSequenceTimer <= 0f)
+        {
+            _engine.Restart(_engine.CurrentSeed);
+        }
+    }
+
+    [JSInvokable]
     public void OnGamepadConnectionChanged(bool connected, string? deviceName)
     {
         if (_engine != null)

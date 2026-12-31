@@ -105,6 +105,14 @@ window.gameInterop = {
         this.setupKeyboard();
         this.setupGamepad();
         this.setupAudioTrigger();
+
+        const self = this;
+        this.canvas.addEventListener("pointerdown", function () {
+            self.audio.resume();
+            if (self.dotNetHelper) {
+                self.dotNetHelper.invokeMethodAsync("OnCanvasTap");
+            }
+        }, { passive: true });
         return true;
     },
 
