@@ -320,7 +320,7 @@ window.gameInterop = {
                 this.dotNetHelper.invokeMethodAsync("OnGamepadCommand", "toggle_music");
             } else if (btnA && !prev.a) {
                 prev.selectComboUsed = true;
-                this.pulseKey("KeyO");
+                this.pulseKey("KeyZ");
             }
 
             // Suppress gameplay movement/actions while holding Select for a host combo
@@ -2011,7 +2011,7 @@ window.gameInterop = {
             }
         },
 
-        // Nova / EMP Screen-Nuke [O]: deep bass drop + sparkling plasma sweep
+        // Nova / EMP Screen-Nuke [Z]: deep bass drop + sparkling plasma sweep
         playNovaBlast: function () {
             if (!this.ctx) return;
             this.resume();

@@ -1601,8 +1601,8 @@ public sealed class GameEngine
 
         if (IsPaused) return;
 
-        // [O] Activate a collected Screen-Nuke / EMP Relic on demand
-        if (Input.IsKeyJustPressed("KeyO") && !IsMinimapOpen && Player.ScreenNukeCharges > 0)
+        // [Z] Activate a collected Screen-Nuke / EMP Relic on demand
+        if (Input.IsKeyJustPressed("KeyZ") && !IsMinimapOpen && Player.ScreenNukeCharges > 0)
         {
             Player.ScreenNukeCharges--;
             var pBoxNuke = Player.BoundingBox;
@@ -2503,7 +2503,7 @@ public sealed class GameEngine
                     case PickupType.GoldCartridge:
                         Player.Score += 500;
                         Player.ScreenNukeCharges = Math.Min(PlayerEntity.MaxScreenNukeCharges, Player.ScreenNukeCharges + 1);
-                        ShowNotification($"{GetRelicItemName()}! PRESS [O] ({Player.ScreenNukeCharges} READY)", 2.5f, EgaColorIndex.Yellow);
+                        ShowNotification($"{GetRelicItemName()}! PRESS [Z] ({Player.ScreenNukeCharges} READY)", 2.5f, EgaColorIndex.Yellow);
                         break;
                     case PickupType.MedKit:
                         Player.Health = Math.Min(PlayerEntity.MaxHealth, Player.Health + 1);

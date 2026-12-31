@@ -105,7 +105,7 @@ public class PickupOverhaulTests
     }
 
     [Fact]
-    public void Tier3RelicPickup_IsCollectableAndActivatedByKeyO_KillingScreenFoesAndCrates_OrGrantsUpgradeWhenQuiet()
+    public void Tier3RelicPickup_IsCollectableAndActivatedByKeyZ_KillingScreenFoesAndCrates_OrGrantsUpgradeWhenQuiet()
     {
         var engine = new GameEngine("RELIC_SHOCKWAVE_TEST");
         engine.SetTheme(1); // Forest
@@ -133,16 +133,16 @@ public class PickupOverhaulTests
 
         Assert.Equal(1, engine.Player.ScreenNukeCharges);
         Assert.Equal(0f, engine.ShockwaveTimer);
-        Assert.True(engine.Monsters[0].IsActive, "Collected relic must wait for player to press [O].");
+        Assert.True(engine.Monsters[0].IsActive, "Collected relic must wait for player to press [Z].");
         Assert.Equal(TileType.Crate, engine.Grid.GetTile(10, 23));
 
-        // 2. Press [O] -> triggers shockwave, blasts nearby HeavyGuard & Crate, spares distant PatrolDroid!
-        engine.Input.HandleKeyDown("KeyO");
+        // 2. Press [Z] -> triggers shockwave, blasts nearby HeavyGuard & Crate, spares distant PatrolDroid!
+        engine.Input.HandleKeyDown("KeyZ");
         engine.Update(0.016f);
-        engine.Input.HandleKeyUp("KeyO");
+        engine.Input.HandleKeyUp("KeyZ");
 
         Assert.Equal(0, engine.Player.ScreenNukeCharges);
-        Assert.True(engine.ShockwaveTimer > 0f, "Pressing [O] must trigger expanding shockwave ring FX.");
+        Assert.True(engine.ShockwaveTimer > 0f, "Pressing [Z] must trigger expanding shockwave ring FX.");
         Assert.False(engine.Monsters[0].IsActive, "On-screen monster must be blasted by Relic shockwave.");
         Assert.True(engine.Monsters[1].IsActive, "Distant monster beyond blast radius should remain untouched.");
         Assert.Equal(TileType.Empty, engine.Grid.GetTile(10, 23));
@@ -153,12 +153,12 @@ public class PickupOverhaulTests
         engine.Player.ScreenNukeCharges = 1;
         engine.Render();
 
-        // 3. Collect and activate with [O] in a quiet area (no nearby foes) -> grants a missing powerup upgrade!
+        // 3. Collect and activate with [Z] in a quiet area (no nearby foes) -> grants a missing powerup upgrade!
         engine.Monsters[1].IsActive = false;
         engine.Player.HasSpreadShot = false;
-        engine.Input.HandleKeyDown("KeyO");
+        engine.Input.HandleKeyDown("KeyZ");
         engine.Update(0.016f);
-        engine.Input.HandleKeyUp("KeyO");
+        engine.Input.HandleKeyUp("KeyZ");
 
         Assert.True(engine.Player.HasSpreadShot, "Relic activated with no enemies nearby must grant a missing powerup upgrade.");
     }

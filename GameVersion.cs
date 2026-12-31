@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "1.0.0";
-    public const string BuildTag = "v1.0.0 Milestone: Full visual, animation, and SFX revamp across Duke, Forest, Space & Underwater";
+    public const string Version = "1.0.1";
+    public const string BuildTag = "Bind Nova / Screen-Nuke activation to [Z] key (closer to Jump/Shoot)";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";
