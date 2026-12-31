@@ -1601,8 +1601,8 @@ public sealed class GameEngine
 
         if (IsPaused) return;
 
-        // [Z] Activate a collected Screen-Nuke / EMP Relic on demand
-        if (Input.IsKeyJustPressed("KeyZ") && !IsMinimapOpen && Player.ScreenNukeCharges > 0)
+        // [Z] Activate a collected Screen-Nuke / EMP Relic on demand (works even while live minimap is open)
+        if (Input.IsKeyJustPressed("KeyZ") && Player.ScreenNukeCharges > 0)
         {
             Player.ScreenNukeCharges--;
             var pBoxNuke = Player.BoundingBox;
@@ -1758,13 +1758,13 @@ public sealed class GameEngine
             return;
         }
 
-        // 1. Update Player Locomotion & Physics (crouch enabled in gravity modes; shooting disabled while Mini-Map is open)
+        // 1. Update Player Locomotion & Physics (crouch enabled in gravity modes; all controls including shooting work live with Mini-Map open!)
         Player.Update(
             dt,
             IsDemoMode && AutoPilot.IsActive ? AutoPilot : Input,
             Grid,
             allowCrouch: !CurrentTheme.ZeroGravity && !Player.IsFlying,
-            allowShoot: !IsMinimapOpen);
+            allowShoot: true);
         TryUnlockNearbySecurityDoors();
         if (Player.LastHitAbsorbedByArmor)
         {

@@ -411,7 +411,7 @@ public class MazeFortressTests
     }
 
     [Fact]
-    public void TabMinimap_IsLiveDoomStyle_AllowsMovementBlocksShoot_AndWallsOverrideMarkers()
+    public void TabMinimap_IsLiveDoomStyle_AllowsMovementAndShoot_AndWallsOverrideMarkers()
     {
         var engine = new GameEngine("MINIMAP_TEST_SEED");
         Assert.True(engine.IsMazeModeActive);
@@ -425,7 +425,7 @@ public class MazeFortressTests
         Assert.True(engine.IsMinimapOpen);
         Assert.False(engine.IsPaused);
 
-        // While minimap is open, player movement IS allowed (Doom-style!), while shooting is disabled
+        // While minimap is open, BOTH movement and shooting work live (Doom-style!)
         var startPos = engine.Player.Position;
         engine.Input.HandleKeyDown("ArrowRight");
         engine.Input.HandleKeyDown("AltLeft");
@@ -433,7 +433,13 @@ public class MazeFortressTests
         engine.Input.HandleKeyUp("ArrowRight");
         engine.Input.HandleKeyUp("AltLeft");
         Assert.True(engine.Player.Position.X > startPos.X, "Player must be able to move while live minimap is open.");
-        Assert.False(engine.Player.PendingShoot, "Shooting must be disabled while live minimap is open.");
+        Assert.True(engine.Player.WalkAnimPhase > 0f, "Continuous WalkAnimPhase must advance smoothly while moving.");
+        bool firedProjectile = false;
+        for (int p = 0; p < engine.Projectiles.Length; p++)
+        {
+            if (engine.Projectiles[p].IsActive && engine.Projectiles[p].FromPlayer) { firedProjectile = true; break; }
+        }
+        Assert.True(firedProjectile, "Player must be able to shoot while live minimap is open.");
 
         // Render minimap and verify solid floors underneath every uncollected keycard stay DarkGray (never erased!)
         engine.Render();

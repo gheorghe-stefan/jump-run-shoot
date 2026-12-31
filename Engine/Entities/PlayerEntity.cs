@@ -47,6 +47,7 @@ public sealed class PlayerEntity
     public float InvulnerabilityPowerupTimer = 0.0f; // Cumulative invulnerability powerup duration
     public bool HasInvulnerabilityPowerup => InvulnerabilityPowerupTimer > 0.0f;
     public float AnimTimer = 0.0f;
+    public float WalkAnimPhase = 0.0f;
     public float ClimbAnimTimer = 0.0f;
     public float ShootAnimTimer = 0.0f;
     public bool IsCrouching = false;
@@ -132,6 +133,7 @@ public sealed class PlayerEntity
         DropThroughTimer = 0.0f;
         InvulnerabilityPowerupTimer = 0.0f;
         AnimTimer = 0.0f;
+        WalkAnimPhase = 0.0f;
         ClimbAnimTimer = 0.0f;
         ShootAnimTimer = 0.0f;
         IsCrouching = false;
@@ -737,9 +739,14 @@ public sealed class PlayerEntity
         }
         else if (IsFlying)
         {
-            State = (Velocity.X != 0 || Velocity.Y != 0)
+            bool movingInAir = Velocity.X != 0 || Velocity.Y != 0;
+            State = movingInAir
                 ? PlayerState.Walking
                 : (IsGrounded ? PlayerState.Idle : PlayerState.Jumping);
+            if (movingInAir)
+            {
+                WalkAnimPhase += dt * (isRunning ? 10.5f : 7.5f);
+            }
             StepTimer = 0.0f;
         }
         else if (IsCrouching)
@@ -769,6 +776,7 @@ public sealed class PlayerEntity
         else if (MathF.Abs(Velocity.X) > 10.0f)
         {
             State = isRunning ? PlayerState.Running : PlayerState.Walking;
+            WalkAnimPhase += dt * (isRunning ? 10.5f : 7.5f);
 
             // Footstep audio: running accelerates cadence by ~50% (0.18s vs 0.28s)
             float stepInterval = isRunning ? 0.18f : 0.28f;
@@ -782,6 +790,7 @@ public sealed class PlayerEntity
         else
         {
             State = PlayerState.Idle;
+            WalkAnimPhase = 0.0f;
             StepTimer = 0.0f;
         }
     }

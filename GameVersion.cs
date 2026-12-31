@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "1.0.1";
-    public const string BuildTag = "Bind Nova / Screen-Nuke activation to [Z] key (closer to Jump/Shoot)";
+    public const string Version = "1.0.2";
+    public const string BuildTag = "Allow shooting while minimap is open + smooth continuous player & monster animations";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

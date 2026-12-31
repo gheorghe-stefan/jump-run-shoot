@@ -285,7 +285,7 @@ public static class GameRenderer
             EgaSprite[] climbSet = (player.IsClimbingDown && assets.PlayerClimbDown is { Length: > 0 })
                 ? assets.PlayerClimbDown
                 : assets.PlayerClimb;
-            int climbFrame = Math.Abs((int)(player.ClimbAnimTimer * 8)) % climbSet.Length;
+            int climbFrame = Math.Abs((int)(player.ClimbAnimTimer * 5.5f)) % climbSet.Length;
             bool flipY = assets.LowProfileGroundPlayer && player.IsClimbingDown && assets.PlayerClimbDown == null;
             fb.DrawSprite(climbSet[climbFrame], screenX, screenY, flipX: false, hitFlash: false, flipY: flipY);
             return;
@@ -305,8 +305,8 @@ public static class GameRenderer
             }
             else if (assets.PlayerCrouch.Length >= 3 && player.IsGrounded && MathF.Abs(player.Velocity.X) > 5.0f)
             {
-                // Alternate between crouched stride A (frame 1) and stride B (frame 2) while crouch-walking on ground
-                int phase = Math.Abs((int)(player.CrouchWalkAnimTimer * 9)) % 2;
+                // Smooth crouched crawl cadence (6.5 fps instead of jittery 9 fps)
+                int phase = Math.Abs((int)(player.CrouchWalkAnimTimer * 6.5f)) % 2;
                 sprite = assets.PlayerCrouch[1 + phase];
             }
             else
@@ -320,8 +320,8 @@ public static class GameRenderer
         }
         else if (player.State == PlayerState.Walking || player.State == PlayerState.Running)
         {
-            int cadence = (player.State == PlayerState.Running) ? 14 : 9;
-            int phase = Math.Abs((int)(player.AnimTimer * cadence)) % assets.PlayerWalk.Length;
+            // Continuous WalkAnimPhase accumulator prevents frame-teleport jitter when switching walk <-> sprint!
+            int phase = Math.Abs((int)player.WalkAnimPhase) % assets.PlayerWalk.Length;
             sprite = assets.PlayerWalk[phase];
         }
         else if (player.State == PlayerState.Jumping || player.State == PlayerState.Falling)
@@ -436,20 +436,24 @@ public static class GameRenderer
             _ => assets.PatrolDroid
         };
 
-        int cadence = monster.Type switch
+        // Smooth retro arcade cadences (2-frame sprites animate smoothly at 3.5..6.5 fps instead of strobing at 14 fps;
+        // 4-frame sprites scale proportionally, staggered by monster.Id so neighbors don't sync-flicker!)
+        float baseCadence = monster.Type switch
         {
-            MonsterType.HoverDrone => 14,
-            MonsterType.MechaHound => 14,
-            MonsterType.PatrolDroid => 10,
-            MonsterType.HeavyGuard => 10,
-            _ => 8
+            MonsterType.HoverDrone => 6.5f,
+            MonsterType.MechaHound => 6.5f,
+            MonsterType.PatrolDroid => 5.0f,
+            MonsterType.HeavyGuard => 4.0f,
+            _ => 3.5f
         };
+        float cadence = frames.Length >= 4 ? baseCadence * 1.45f : baseCadence;
+        float staggeredTime = monster.AnimTimer + (monster.Id * 0.37f);
 
-        int frameIdx = Math.Abs((int)(monster.AnimTimer * cadence)) % frames.Length;
+        int frameIdx = Math.Abs((int)(staggeredTime * cadence)) % frames.Length;
         int hoverBobY = monster.Type == MonsterType.HoverDrone
-            ? (int)MathF.Round(MathF.Sin(monster.AnimTimer * 6.0f) * 1.5f)
+            ? (int)MathF.Round(MathF.Sin(staggeredTime * 5.0f) * 1.5f)
             : (assets.ZeroGravity && monster.Type != MonsterType.CeilingTurret
-                ? (int)MathF.Round(MathF.Sin(monster.AnimTimer * 4.5f + monster.Id) * 1.2f)
+                ? (int)MathF.Round(MathF.Sin(staggeredTime * 4.0f) * 1.2f)
                 : 0);
         fb.DrawSprite(frames[frameIdx], screenX, screenY + hoverBobY, flipX, hitFlash);
     }

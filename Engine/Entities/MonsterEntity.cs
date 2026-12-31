@@ -302,7 +302,7 @@ public sealed class MonsterEntity
                 {
                     float dxP = (playerPos.X + 8.0f) - (Position.X + Width * 0.5f);
                     float dyP = (playerPos.Y + 12.0f) - (Position.Y + Height * 0.5f);
-                    if (aggressiveShooters && MathF.Abs(dxP) < 220.0f && MathF.Abs(dyP) < 52.0f)
+                    if (aggressiveShooters && MathF.Abs(dxP) > 10.0f && MathF.Abs(dxP) < 220.0f && MathF.Abs(dyP) < 52.0f)
                     {
                         Facing = dxP >= 0 ? Direction.Right : Direction.Left;
                     }
@@ -326,7 +326,10 @@ public sealed class MonsterEntity
                     float dyP = (playerPos.Y + 12.0f) - (Position.Y + Height * 0.5f);
                     if (MathF.Abs(dxP) < 175.0f && MathF.Abs(dyP) < 24.0f)
                     {
-                        Facing = dxP >= 0 ? Direction.Right : Direction.Left;
+                        if (MathF.Abs(dxP) > 10.0f)
+                        {
+                            Facing = dxP >= 0 ? Direction.Right : Direction.Left;
+                        }
                         ActionTimer -= dt;
                         if (ActionTimer <= 0)
                         {
@@ -431,7 +434,7 @@ public sealed class MonsterEntity
                     float dxP = (playerPos.X + 8.0f) - (Position.X + Width * 0.5f);
                     float dyP = (playerPos.Y + 12.0f) - (Position.Y + Height * 0.5f);
                     bool playerInRange = aggressiveShooters && MathF.Abs(dxP) < 210.0f && MathF.Abs(dyP) < 120.0f;
-                    if (playerInRange)
+                    if (playerInRange && MathF.Abs(dxP) > 10.0f)
                     {
                         Facing = dxP >= 0 ? Direction.Right : Direction.Left;
                     }
@@ -450,9 +453,12 @@ public sealed class MonsterEntity
 
             case MonsterType.CeilingTurret:
             {
-                // Stationary ceiling turret: faces toward player X and fires straight downward (no diagonal shots)
+                // Stationary ceiling turret: faces toward player X (with 10px hysteresis deadzone to prevent flip jitter)
                 float dxP = (playerPos.X + 8.0f) - (Position.X + Width * 0.5f);
-                Facing = dxP >= 0 ? Direction.Right : Direction.Left;
+                if (MathF.Abs(dxP) > 10.0f)
+                {
+                    Facing = dxP >= 0 ? Direction.Right : Direction.Left;
+                }
 
                 ActionTimer -= dt;
                 if (ActionTimer <= 0)
