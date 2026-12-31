@@ -30,6 +30,7 @@ public sealed class GameEngine
     public float MinimapPulseTimer { get; private set; }
     public bool ForceHorizontalEndlessMode { get; private set; }
     public float StageClearTransitionTimer { get; private set; }
+    public float DeathSequenceTimer { get; private set; }
     public float ShockwaveTimer { get; private set; }
     public const float ShockwaveDuration = 0.45f;
     public Vector2f ShockwaveOrigin { get; private set; }
@@ -241,7 +242,7 @@ public sealed class GameEngine
                     Player.MetamorphosisToButterfly = true;
                     Player.Velocity.Y = -65.0f;
                     ShowNotification("METAMORPHOSIS! BUTTERFLY FLIGHT!", 2.5f, EgaColorIndex.BrightGreen);
-                    TriggerAudio(AudioEvent.Pickup);
+                    TriggerAudio(AudioEvent.DoorUnlock);
                 }
             }
             else
@@ -344,6 +345,16 @@ public sealed class GameEngine
         IsMinimapOpen = false;
         DeathMessage = message;
         ActiveNotification.Timer = 0f;
+        if (!IsDemoMode && CurrentTheme.Assets.PlayerDie is { Length: > 0 })
+        {
+            Player.IsDying = true;
+            Player.DeathAnimTimer = 0f;
+            DeathSequenceTimer = PlayerEntity.DeathAnimDuration;
+        }
+        else
+        {
+            DeathSequenceTimer = 0f;
+        }
         TriggerAudio(AudioEvent.PlayerDie);
     }
 
@@ -447,6 +458,7 @@ public sealed class GameEngine
         _activeMazePickupIndices.Clear();
         _crateContents.Clear();
         StageClearTransitionTimer = 0f;
+        DeathSequenceTimer = 0f;
         ShockwaveTimer = 0f;
         _lockedDoorNotifyCooldown = 0f;
 
@@ -508,6 +520,7 @@ public sealed class GameEngine
             _crateContents[kv.Key] = kv.Value;
         }
         StageClearTransitionTimer = 0f;
+        DeathSequenceTimer = 0f;
         ShockwaveTimer = 0f;
         _lockedDoorNotifyCooldown = 0f;
 
@@ -719,7 +732,7 @@ public sealed class GameEngine
                         rDown++;
                     }
 
-                    TriggerAudio(AudioEvent.Pickup);
+                    TriggerAudio(AudioEvent.DoorUnlock);
                     var (doorName, doorColor) = t switch
                     {
                         TileType.DoorRed => ("RED", EgaColorIndex.BrightRed),
@@ -1391,7 +1404,7 @@ public sealed class GameEngine
         int ts = PhysicsConstants.TileSize;
         Grid.SetTile(col, row, TileType.Empty);
         SpawnCrateBreakEffect(col, row);
-        TriggerAudio(AudioEvent.MonsterDie);
+        TriggerAudio(AudioEvent.CrateBreak);
 
         // Release any visible powerup hidden inside this shootable crate!
         if (_crateContents.Remove((col, row), out var lootType))
@@ -1516,6 +1529,11 @@ public sealed class GameEngine
 
         if (IsGameOver)
         {
+            if (DeathSequenceTimer > 0f)
+            {
+                DeathSequenceTimer = MathF.Max(0f, DeathSequenceTimer - dt);
+                Player.DeathAnimTimer += dt;
+            }
             if (IsDemoMode)
             {
                 DemoGameOverTimer += dt;
@@ -2202,6 +2220,7 @@ public sealed class GameEngine
     {
         ShockwaveOrigin = center;
         ShockwaveTimer = ShockwaveDuration;
+        TriggerAudio(AudioEvent.NovaBlast);
 
         const float monsterBlastRadius = 260.0f; // Full visible 320x184 viewport wipe
         const float bossBlastRadius = 220.0f;
@@ -2748,7 +2767,8 @@ public sealed class GameEngine
         }
 
         // 9. Game Over / Stage Clear / Cheat Guide / Pause Overlays
-        if (IsGameOver)
+        // Wait for Duke's 4-frame dying sequence to finish before popping the Game Over dialog!
+        if (IsGameOver && DeathSequenceTimer <= 0f)
         {
             FrameBuffer.DrawBeveledBox(44, 48, 232, 104, EgaPalette.GetRgba(EgaColorIndex.Black),
                 EgaPalette.GetRgba(EgaColorIndex.BrightRed), EgaPalette.GetRgba(EgaColorIndex.Red));

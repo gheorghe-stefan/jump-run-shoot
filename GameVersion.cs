@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.12.0";
-    public const string BuildTag = "Easier Nature/Polar skies, live Doom-style minimap with wall priority, [O]-activated Nova Nuke, and visible powerup crates";
+    public const string Version = "0.13.0";
+    public const string BuildTag = "Full Duke theme visual, hero animation (shoot, crawl-shoot, descend, dying), and Sound Effects revamp";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

@@ -704,7 +704,12 @@ window.gameInterop = {
             }
         },
 
-        // Player Blaster Shoot: snappy high-to-mid retro chirp (880Hz -> 220Hz over 0.08s)
+        isDukeTheme: function () {
+            const t = (window.gameInterop && window.gameInterop.currentTheme) ? window.gameInterop.currentTheme.toLowerCase() : "duke";
+            return !t || t.includes("duke") || t.includes("classic");
+        },
+
+        // Player Blaster Shoot: revamped punchy 1991 Sound Blaster laser-crack for Duke
         playPlayerShoot: function () {
             if (!this.ctx) return;
             this.resume();
@@ -726,6 +731,38 @@ window.gameInterop = {
                 return;
             }
 
+            if (this.isDukeTheme()) {
+                // Punchy DOS/Sound Blaster Plasma Pistol: crisp FM laser sweep + micro crack transient
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = "sawtooth";
+                osc.frequency.setValueAtTime(1280, now);
+                osc.frequency.exponentialRampToValueAtTime(190, now + 0.085);
+                gain.gain.setValueAtTime(0.24, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start(now);
+                osc.stop(now + 0.085);
+
+                if (this.noiseBuffer) {
+                    const n = this.ctx.createBufferSource();
+                    n.buffer = this.noiseBuffer;
+                    const hp = this.ctx.createBiquadFilter();
+                    hp.type = "bandpass";
+                    hp.frequency.setValueAtTime(2400, now);
+                    const ng = this.ctx.createGain();
+                    ng.gain.setValueAtTime(0.18, now);
+                    ng.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+                    n.connect(hp);
+                    hp.connect(ng);
+                    ng.connect(this.masterGain);
+                    n.start(now);
+                    n.stop(now + 0.032);
+                }
+                return;
+            }
+
             const osc = this.ctx.createOscillator();
             const gain = this.ctx.createGain();
 
@@ -743,7 +780,7 @@ window.gameInterop = {
             osc.stop(now + 0.08);
         },
 
-        // Player Footstep: crisp mechanical floor tap
+        // Player Footstep: crisp metallic steel-catwalk boot tap for Duke
         // rateMultiplier: 1.0 for walking, 1.4 for running (accelerated cadence & higher pitch)
         playStep: function (rateMultiplier) {
             if (!this.ctx) return;
@@ -765,6 +802,38 @@ window.gameInterop = {
                 gain.connect(this.masterGain);
                 osc.start(now);
                 osc.stop(now + 0.04);
+                return;
+            }
+
+            if (this.isDukeTheme()) {
+                // Metallic steel boot clink + low sole thud
+                const thud = this.ctx.createOscillator();
+                const tg = this.ctx.createGain();
+                thud.type = "triangle";
+                thud.frequency.setValueAtTime(145 * mult, now);
+                thud.frequency.exponentialRampToValueAtTime(52 * mult, now + 0.036);
+                tg.gain.setValueAtTime(0.14, now);
+                tg.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+                thud.connect(tg);
+                tg.connect(this.masterGain);
+                thud.start(now);
+                thud.stop(now + 0.036);
+
+                if (this.noiseBuffer) {
+                    const clink = this.ctx.createBufferSource();
+                    clink.buffer = this.noiseBuffer;
+                    const bp = this.ctx.createBiquadFilter();
+                    bp.type = "bandpass";
+                    bp.frequency.setValueAtTime(1900 * mult, now);
+                    const cg = this.ctx.createGain();
+                    cg.gain.setValueAtTime(0.07, now);
+                    cg.gain.exponentialRampToValueAtTime(0.001, now + 0.022);
+                    clink.connect(bp);
+                    bp.connect(cg);
+                    cg.connect(this.masterGain);
+                    clink.start(now);
+                    clink.stop(now + 0.022);
+                }
                 return;
             }
 
@@ -1790,6 +1859,123 @@ window.gameInterop = {
             }
         },
 
+        // Ladder Rung Clank (climbing up / descending industrial ladder)
+        playLadderStep: function () {
+            if (!this.ctx) return;
+            this.resume();
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "square";
+            osc.frequency.setValueAtTime(520, now);
+            osc.frequency.exponentialRampToValueAtTime(280, now + 0.032);
+            gain.gain.setValueAtTime(0.11, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now);
+            osc.stop(now + 0.032);
+        },
+
+        // Crate Shatter: snappy wood/steel crunch when shooting an ACME box
+        playCrateBreak: function () {
+            if (!this.ctx) return;
+            this.resume();
+            const now = this.ctx.currentTime;
+            if (this.noiseBuffer) {
+                const n = this.ctx.createBufferSource();
+                n.buffer = this.noiseBuffer;
+                const bp = this.ctx.createBiquadFilter();
+                bp.type = "bandpass";
+                bp.frequency.setValueAtTime(920, now);
+                bp.frequency.exponentialRampToValueAtTime(220, now + 0.14);
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(0.32, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+                n.connect(bp);
+                bp.connect(g);
+                g.connect(this.masterGain);
+                n.start(now);
+                n.stop(now + 0.14);
+            }
+            const pop = this.ctx.createOscillator();
+            const pg = this.ctx.createGain();
+            pop.type = "triangle";
+            pop.frequency.setValueAtTime(240, now);
+            pop.frequency.exponentialRampToValueAtTime(75, now + 0.09);
+            pg.gain.setValueAtTime(0.22, now);
+            pg.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+            pop.connect(pg);
+            pg.connect(this.masterGain);
+            pop.start(now);
+            pop.stop(now + 0.09);
+        },
+
+        // Security Blast Door Unlock: pneumatic hiss + metallic latch chime
+        playDoorUnlock: function () {
+            if (!this.ctx) return;
+            this.resume();
+            const now = this.ctx.currentTime;
+            if (this.noiseBuffer) {
+                const hiss = this.ctx.createBufferSource();
+                hiss.buffer = this.noiseBuffer;
+                const hp = this.ctx.createBiquadFilter();
+                hp.type = "highpass";
+                hp.frequency.setValueAtTime(1600, now);
+                const hg = this.ctx.createGain();
+                hg.gain.setValueAtTime(0.18, now);
+                hg.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+                hiss.connect(hp);
+                hp.connect(hg);
+                hg.connect(this.masterGain);
+                hiss.start(now);
+                hiss.stop(now + 0.22);
+            }
+            const chime = [523.25, 783.99];
+            for (let i = 0; i < chime.length; i++) {
+                const o = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                o.type = "square";
+                o.frequency.setValueAtTime(chime[i], now + i * 0.06);
+                g.gain.setValueAtTime(0.16, now + i * 0.06);
+                g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.12);
+                o.connect(g);
+                g.connect(this.masterGain);
+                o.start(now + i * 0.06);
+                o.stop(now + i * 0.06 + 0.12);
+            }
+        },
+
+        // Nova / EMP Screen-Nuke [O]: deep bass drop + sparkling plasma sweep
+        playNovaBlast: function () {
+            if (!this.ctx) return;
+            this.resume();
+            const now = this.ctx.currentTime;
+            const sub = this.ctx.createOscillator();
+            const sg = this.ctx.createGain();
+            sub.type = "sawtooth";
+            sub.frequency.setValueAtTime(180, now);
+            sub.frequency.exponentialRampToValueAtTime(38, now + 0.48);
+            sg.gain.setValueAtTime(0.34, now);
+            sg.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+            sub.connect(sg);
+            sg.connect(this.masterGain);
+            sub.start(now);
+            sub.stop(now + 0.48);
+
+            const sweep = this.ctx.createOscillator();
+            const swg = this.ctx.createGain();
+            sweep.type = "triangle";
+            sweep.frequency.setValueAtTime(320, now);
+            sweep.frequency.exponentialRampToValueAtTime(1480, now + 0.28);
+            swg.gain.setValueAtTime(0.20, now);
+            swg.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+            sweep.connect(swg);
+            swg.connect(this.masterGain);
+            sweep.start(now);
+            sweep.stop(now + 0.30);
+        },
+
         dispatchFlags: function (flags) {
             if (!flags || this.isMuted) return;
             if (flags & 1) this.playPlayerShoot();
@@ -1813,6 +1999,10 @@ window.gameInterop = {
             if (flags & 256) this.playPlayerDie();
             if (flags & 16384) this.playBossAppear();
             if (flags & 32768) this.playBossDefeated();
+            if (flags & 65536) this.playLadderStep();
+            if (flags & 131072) this.playCrateBreak();
+            if (flags & 262144) this.playDoorUnlock();
+            if (flags & 524288) this.playNovaBlast();
         }
     }
 };

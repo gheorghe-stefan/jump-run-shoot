@@ -28,6 +28,7 @@ public sealed class PlayerEntity
     public const float CrouchTransitionDuration = 0.12f;
     public const float ShootAnimDuration = 0.16f;
     public const float MetamorphosisDuration = 0.65f;
+    public const float DeathAnimDuration = 0.85f;
 
     public int Health = 8;
     public const int MaxHealth = 8;
@@ -74,7 +75,10 @@ public sealed class PlayerEntity
     public bool PendingShoot = false;
     public bool IsClimbing = false;
     public bool IsClimbingDown = false;
+    public bool IsDying = false;
+    public float DeathAnimTimer = 0.0f;
     public float StepTimer = 0.0f;
+    public float LadderStepTimer = 0.0f;
     public float DropThroughTimer = 0.0f;
     public AudioEvent PendingAudioEvents = AudioEvent.None;
 
@@ -149,7 +153,10 @@ public sealed class PlayerEntity
         PendingShoot = false;
         IsClimbing = false;
         IsClimbingDown = false;
+        IsDying = false;
+        DeathAnimTimer = 0.0f;
         StepTimer = 0.0f;
+        LadderStepTimer = 0.0f;
         PendingAudioEvents = AudioEvent.None;
         IsDoubleTapSprinting = false;
         _doubleTapWindowTimer = 0.0f;
@@ -475,12 +482,24 @@ public sealed class PlayerEntity
                     IsClimbingDown = false;
                     Velocity.Y = -PhysicsConstants.ClimbSpeed;
                     ClimbAnimTimer += dt;
+                    LadderStepTimer += dt;
+                    if (LadderStepTimer >= 0.22f)
+                    {
+                        LadderStepTimer = 0.0f;
+                        PendingAudioEvents |= AudioEvent.LadderStep;
+                    }
                 }
                 else if (moveDown)
                 {
                     IsClimbingDown = true;
                     Velocity.Y = PhysicsConstants.ClimbSpeed;
                     ClimbAnimTimer += dt;
+                    LadderStepTimer += dt;
+                    if (LadderStepTimer >= 0.20f)
+                    {
+                        LadderStepTimer = 0.0f;
+                        PendingAudioEvents |= AudioEvent.LadderStep;
+                    }
                 }
                 else
                 {

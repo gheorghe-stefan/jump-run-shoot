@@ -491,7 +491,7 @@ public class DefaultThemeRenderingTests
         // zero-G themes: 43 base + 1 badge_magnet + 1 badge_spread + 4 boss frames
         var expectedCounts = new (string Folder, int Count)[]
         {
-            ("duke", 51),
+            ("duke", 59),
             ("forest", 52),
             ("underwater", 49),
             ("space", 49),
@@ -534,5 +534,45 @@ public class DefaultThemeRenderingTests
             Assert.Equal(expectedT0EndYellow ? (byte)EgaColorIndex.Yellow : (byte)EgaColorIndex.Black, t0End);
             Assert.Equal(expectedT1StartYellow ? (byte)EgaColorIndex.Yellow : (byte)EgaColorIndex.Black, t1Start);
         }
+    }
+
+    [Fact]
+    public void DukeRevamp_HasFullHeroAnimationSuite_AndPlaysDyingSequenceBeforeGameOverBox()
+    {
+        var duke = DefaultTheme.StaticAssets;
+        Assert.NotNull(duke.PlayerShoot);
+        Assert.NotNull(duke.PlayerCrouch);
+        Assert.True(duke.PlayerCrouch!.Length >= 3);
+        Assert.NotNull(duke.PlayerCrouchShoot);
+        Assert.NotNull(duke.PlayerClimbDown);
+        Assert.Equal(2, duke.PlayerClimbDown!.Length);
+        Assert.NotNull(duke.PlayerDie);
+        Assert.Equal(4, duke.PlayerDie!.Length);
+
+        var engine = new GameEngine("DUKE_REVAMP_ANIM_TEST");
+        engine.SetTheme(0);
+
+        // 1. Standing shoot, crouch shoot, climbing up & descending all render cleanly
+        engine.Player.ShootAnimTimer = 0.1f;
+        engine.Render();
+        engine.Player.IsCrouching = true;
+        engine.Render();
+        engine.Player.IsCrouching = false;
+        engine.Player.State = PlayerState.Climbing;
+        engine.Player.IsClimbingDown = true;
+        engine.Render();
+
+        // 2. Dying starts the 0.85s 4-frame dying sequence before popping Game Over dialog
+        engine.Player.Health = 0;
+        engine.Update(0.016f);
+        Assert.True(engine.IsGameOver);
+        Assert.True(engine.Player.IsDying);
+        Assert.True(engine.DeathSequenceTimer > 0f);
+        engine.Render(); // Renders dying animation frame cleanly
+
+        // Advance past DeathAnimDuration -> DeathSequenceTimer hits 0 and Game Over overlay appears
+        for (int i = 0; i < 60; i++) engine.Update(0.016f);
+        Assert.Equal(0f, engine.DeathSequenceTimer);
+        engine.Render();
     }
 }

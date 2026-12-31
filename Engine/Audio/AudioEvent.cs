@@ -29,5 +29,11 @@ public enum AudioEvent : int
 
     // Stage Boss audio events
     BossAppear = 1 << 14,             // 16384: Dramatic boss entrance alarm/roar
-    BossDefeated = 1 << 15            // 32768: Epic stage-clear boss destruction fanfare
+    BossDefeated = 1 << 15,           // 32768: Epic stage-clear boss destruction fanfare
+
+    // Revamped interactive environment & special weapon audio events
+    LadderStep = 1 << 16,             // 65536: Metallic ladder rung climb/descend clank
+    CrateBreak = 1 << 17,             // 131072: Wood/steel crate shatter crunch
+    DoorUnlock = 1 << 18,             // 262144: Pneumatic security blast-door unlock hiss
+    NovaBlast = 1 << 19               // 524288: Deep EMP/Nova screen-nuke shockwave
 }

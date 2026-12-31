@@ -270,13 +270,24 @@ public static class GameRenderer
             return;
         }
 
+        if (player.IsDying && assets.PlayerDie is { Length: > 0 })
+        {
+            float ratio = Math.Clamp(player.DeathAnimTimer / PlayerEntity.DeathAnimDuration, 0f, 0.999f);
+            int dieIdx = Math.Clamp((int)(ratio * assets.PlayerDie.Length), 0, assets.PlayerDie.Length - 1);
+            fb.DrawSprite(assets.PlayerDie[dieIdx], screenX, screenY, flipX);
+            return;
+        }
+
         if (player.State == PlayerState.Climbing)
         {
-            // Only advance climbing paw/segment animation while moving up/down on the ladder;
-            // Caterpillar crawls head-down when descending 1-cell stairs!
-            int climbFrame = Math.Abs((int)(player.ClimbAnimTimer * 8)) % assets.PlayerClimb.Length;
-            bool flipY = assets.LowProfileGroundPlayer && player.IsClimbingDown;
-            fb.DrawSprite(assets.PlayerClimb[climbFrame], screenX, screenY, flipX: false, hitFlash: false, flipY: flipY);
+            // Dedicated descending ladder animation when available (Duke), else rear-view climb frames
+            // (and head-down flip for Nature Caterpillar!). Animation freezes cleanly when stopped.
+            EgaSprite[] climbSet = (player.IsClimbingDown && assets.PlayerClimbDown is { Length: > 0 })
+                ? assets.PlayerClimbDown
+                : assets.PlayerClimb;
+            int climbFrame = Math.Abs((int)(player.ClimbAnimTimer * 8)) % climbSet.Length;
+            bool flipY = assets.LowProfileGroundPlayer && player.IsClimbingDown && assets.PlayerClimbDown == null;
+            fb.DrawSprite(climbSet[climbFrame], screenX, screenY, flipX: false, hitFlash: false, flipY: flipY);
             return;
         }
 
@@ -284,7 +295,11 @@ public static class GameRenderer
 
         if (player.IsCrouching && assets.PlayerCrouch is { Length: >= 2 })
         {
-            if (player.CrouchTimer < PlayerEntity.CrouchTransitionDuration)
+            if (player.ShootAnimTimer > 0.0f && assets.PlayerCrouchShoot != null)
+            {
+                sprite = assets.PlayerCrouchShoot;
+            }
+            else if (player.CrouchTimer < PlayerEntity.CrouchTransitionDuration)
             {
                 sprite = assets.PlayerCrouch[0];
             }

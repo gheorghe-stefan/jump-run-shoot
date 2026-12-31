@@ -34,8 +34,11 @@ public sealed class ThemeAssetPack
     public required EgaSprite[] PlayerWalk { get; init; }          // 4 frames of 24x24
     public required EgaSprite PlayerJump { get; init; }            // 24x24
     public required EgaSprite[] PlayerClimb { get; init; }         // 2 frames of 14x24
-    public EgaSprite? PlayerShoot { get; init; }                   // Optional 24x24 (or 32x24) throw/shoot frame
+    public EgaSprite[]? PlayerClimbDown { get; init; }             // Optional 2 frames of 14x24 descending ladder pose
+    public EgaSprite? PlayerShoot { get; init; }                   // Optional 24x24 (or 32x24) standing shoot frame
     public EgaSprite[]? PlayerCrouch { get; init; }                // Optional 2-3 frames of crouched pose + crawl step
+    public EgaSprite? PlayerCrouchShoot { get; init; }             // Optional 24x24 crouched shooting pose with muzzle flash
+    public EgaSprite[]? PlayerDie { get; init; }                   // Optional 4-frame dying sequence played before Game Over
     public EgaSprite[]? PlayerButterfly { get; init; }             // Optional 4 frames of flying full-health Butterfly (Nature)
     public EgaSprite[]? PlayerMetamorphosis { get; init; }         // Optional 2 frames [chrysalis, bursting wings] transition (Nature)
 

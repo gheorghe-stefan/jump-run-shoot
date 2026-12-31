@@ -187,8 +187,11 @@ public static class EgaPngCodec
                 Load("player_climb_0.png"),
                 Load("player_climb_1.png")
             },
+            PlayerClimbDown = LoadOptionalFrameSequence("player_climb_down", 2),
             PlayerShoot = LoadNullableOptional("player_shoot.png", () => null, offsetX: playerOffsetX),
             PlayerCrouch = LoadOptionalCrouchFrames(offsetX: playerOffsetX),
+            PlayerCrouchShoot = LoadNullableOptional("player_crouch_shoot.png", () => null, offsetX: playerOffsetX),
+            PlayerDie = LoadOptionalFrameSequence("player_die", 4, offsetX: playerOffsetX),
             PlayerButterfly = LoadOptionalFrameSequence("player_butterfly", 4, offsetX: -5, offsetY: -5),
             PlayerMetamorphosis = LoadOptionalFrameSequence("player_morph", 2, offsetX: -5, offsetY: -5),
 
