@@ -731,6 +731,55 @@ window.gameInterop = {
                 return;
             }
 
+            if (window.gameInterop && window.gameInterop.currentTheme.includes("forest")) {
+                // Forest Ranger Longbow: crisp bowstring twang + airy arrow whoosh
+                const twang = this.ctx.createOscillator();
+                const tg = this.ctx.createGain();
+                twang.type = "triangle";
+                twang.frequency.setValueAtTime(360, now);
+                twang.frequency.exponentialRampToValueAtTime(125, now + 0.09);
+                tg.gain.setValueAtTime(0.28, now);
+                tg.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                twang.connect(tg);
+                tg.connect(this.masterGain);
+                twang.start(now);
+                twang.stop(now + 0.09);
+
+                if (this.noiseBuffer) {
+                    const whoosh = this.ctx.createBufferSource();
+                    whoosh.buffer = this.noiseBuffer;
+                    const bp = this.ctx.createBiquadFilter();
+                    bp.type = "bandpass";
+                    bp.frequency.setValueAtTime(2100, now);
+                    bp.frequency.exponentialRampToValueAtTime(850, now + 0.07);
+                    const wg = this.ctx.createGain();
+                    wg.gain.setValueAtTime(0.14, now);
+                    wg.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+                    whoosh.connect(bp);
+                    bp.connect(wg);
+                    wg.connect(this.masterGain);
+                    whoosh.start(now);
+                    whoosh.stop(now + 0.07);
+                }
+                return;
+            }
+
+            if (window.gameInterop && window.gameInterop.currentTheme.includes("space")) {
+                // Space Starfighter Twin-Laser: bright retro arcade FM pew-chirp
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = "square";
+                osc.frequency.setValueAtTime(1560, now);
+                osc.frequency.exponentialRampToValueAtTime(320, now + 0.075);
+                gain.gain.setValueAtTime(0.20, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+                osc.connect(gain);
+                gain.connect(this.masterGain);
+                osc.start(now);
+                osc.stop(now + 0.075);
+                return;
+            }
+
             if (this.isDukeTheme()) {
                 // Punchy DOS/Sound Blaster Plasma Pistol: crisp FM laser sweep + micro crack transient
                 const osc = this.ctx.createOscillator();
@@ -802,6 +851,22 @@ window.gameInterop = {
                 gain.connect(this.masterGain);
                 osc.start(now);
                 osc.stop(now + 0.04);
+                return;
+            }
+
+            if (window.gameInterop && window.gameInterop.currentTheme.includes("space")) {
+                // Subtle starfighter thruster hum pulse
+                const thr = this.ctx.createOscillator();
+                const thg = this.ctx.createGain();
+                thr.type = "sine";
+                thr.frequency.setValueAtTime(120 * mult, now);
+                thr.frequency.exponentialRampToValueAtTime(85 * mult, now + 0.04);
+                thg.gain.setValueAtTime(0.06, now);
+                thg.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+                thr.connect(thg);
+                thg.connect(this.masterGain);
+                thr.start(now);
+                thr.stop(now + 0.04);
                 return;
             }
 

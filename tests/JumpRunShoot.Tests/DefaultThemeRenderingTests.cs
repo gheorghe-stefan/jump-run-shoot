@@ -492,9 +492,9 @@ public class DefaultThemeRenderingTests
         var expectedCounts = new (string Folder, int Count)[]
         {
             ("duke", 59),
-            ("forest", 52),
-            ("underwater", 49),
-            ("space", 49),
+            ("forest", 59),
+            ("underwater", 54),
+            ("space", 54),
             ("polar", 63),
             ("nature", 59),
         };
@@ -548,6 +548,21 @@ public class DefaultThemeRenderingTests
         Assert.Equal(2, duke.PlayerClimbDown!.Length);
         Assert.NotNull(duke.PlayerDie);
         Assert.Equal(4, duke.PlayerDie!.Length);
+
+        // Verify Forest, Underwater, and Space all have revamped Shoot + 4-frame Dying sequences (and Forest has full crouch-shoot + climb-down!)
+        var forest = ForestHunterTheme.StaticAssets;
+        Assert.NotNull(forest.PlayerShoot);
+        Assert.NotNull(forest.PlayerCrouchShoot);
+        Assert.Equal(2, forest.PlayerClimbDown!.Length);
+        Assert.Equal(4, forest.PlayerDie!.Length);
+
+        foreach (int zeroGIdx in new[] { 2, 3 })
+        {
+            var assets = ThemeRegistry.AllThemes[zeroGIdx].Assets;
+            Assert.NotNull(assets.PlayerShoot);
+            Assert.NotNull(assets.PlayerDie);
+            Assert.Equal(4, assets.PlayerDie!.Length);
+        }
 
         var engine = new GameEngine("DUKE_REVAMP_ANIM_TEST");
         engine.SetTheme(0);
