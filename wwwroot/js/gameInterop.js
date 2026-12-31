@@ -108,6 +108,7 @@ window.gameInterop = {
 
         const self = this;
         this.canvas.addEventListener("pointerdown", function () {
+            self.canvas.focus();
             self.audio.resume();
             if (self.dotNetHelper) {
                 self.dotNetHelper.invokeMethodAsync("OnCanvasTap");
@@ -239,72 +240,82 @@ window.gameInterop = {
     pollGamepads: function () {
         if (!navigator.getGamepads || !this.dotNetHelper) return;
 
-        // Do not steal input while typing into Player Name or World Seed inputs
+        // Do not steal input while actively typing into text fields (but allow gamepad to work even if Theme <select> was last tapped!)
         const activeEl = document.activeElement;
         if (activeEl && activeEl.tagName) {
             const tag = activeEl.tagName.toUpperCase();
-            if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+            if (tag === "INPUT" || tag === "TEXTAREA") {
                 if (this.gamepadHeldKeys.size > 0) this.releaseAllGamepadKeys();
                 return;
             }
         }
 
         const pads = navigator.getGamepads();
-        let gp = null;
+        const connectedPads = [];
         for (let i = 0; i < pads.length; i++) {
             if (pads[i] && pads[i].connected) {
-                gp = pads[i];
-                break;
+                connectedPads.push(pads[i]);
             }
         }
 
-        if (!gp) {
+        if (connectedPads.length === 0) {
             if (this.gamepadHeldKeys.size > 0) this.releaseAllGamepadKeys();
             return;
         }
 
         if (!this.gamepadConnected) {
             this.gamepadConnected = true;
-            this.dotNetHelper.invokeMethodAsync("OnGamepadConnectionChanged", true, gp.id || "Arcade Stick");
+            this.dotNetHelper.invokeMethodAsync("OnGamepadConnectionChanged", true, connectedPads[0].id || "Arcade Stick");
         }
 
-        const isBtn = function (idx) {
-            return !!(gp.buttons && gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > 0.5));
-        };
-
-        // 1. Directions: read D-Pad buttons, Left Analog Stick, AND Bluetooth DirectInput/Switch POV Hat (axes[9])
-        // so both X-input and Switch/Bluetooth modes + any stick dial setting (d-pad / left stick) work out of the box!
-        let up = isBtn(12);
-        let down = isBtn(13);
-        let left = isBtn(14);
-        let right = isBtn(15);
-
+        // Merge inputs across ALL connected gamepad slots (fixes 2.4GHz USB dongle landing in pads[1] behind a stale/virtual pads[0]!)
+        let up = false, down = false, left = false, right = false;
+        let btnA = false, btnB = false, btnX = false, btnY = false, btnSelect = false, btnStart = false;
         const deadzone = 0.35;
-        if (gp.axes && gp.axes.length >= 2) {
-            if (gp.axes[0] < -deadzone) left = true;
-            if (gp.axes[0] > deadzone) right = true;
-            if (gp.axes[1] < -deadzone) up = true;
-            if (gp.axes[1] > deadzone) down = true;
-        }
 
-        if (gp.mapping !== "standard" && gp.axes && gp.axes.length >= 10) {
-            const hat = gp.axes[9];
-            if (Math.abs(hat) <= 1.05) {
-                const step = Math.round((hat + 1.0) * 3.5); // 0=N,1=NE,2=E,3=SE,4=S,5=SW,6=W,7=NW
-                if (step === 7 || step === 0 || step === 1) up = true;
-                if (step === 1 || step === 2 || step === 3) right = true;
-                if (step === 3 || step === 4 || step === 5) down = true;
-                if (step === 5 || step === 6 || step === 7) left = true;
+        for (let p = 0; p < connectedPads.length; p++) {
+            const gp = connectedPads[p];
+            const isBtn = function (idx) {
+                return !!(gp.buttons && gp.buttons[idx] && (gp.buttons[idx].pressed || gp.buttons[idx].value > 0.5));
+            };
+
+            if (isBtn(12)) up = true;
+            if (isBtn(13)) down = true;
+            if (isBtn(14)) left = true;
+            if (isBtn(15)) right = true;
+
+            if (gp.axes && gp.axes.length >= 2) {
+                if (gp.axes[0] < -deadzone) left = true;
+                if (gp.axes[0] > deadzone) right = true;
+                if (gp.axes[1] < -deadzone) up = true;
+                if (gp.axes[1] > deadzone) down = true;
             }
+
+            if (gp.mapping !== "standard" && gp.axes && gp.axes.length >= 10) {
+                const hat = gp.axes[9];
+                if (Math.abs(hat) <= 1.05) {
+                    const step = Math.round((hat + 1.0) * 3.5);
+                    if (step === 7 || step === 0 || step === 1) up = true;
+                    if (step === 1 || step === 2 || step === 3) right = true;
+                    if (step === 3 || step === 4 || step === 5) down = true;
+                    if (step === 5 || step === 6 || step === 7) left = true;
+                }
+            }
+
+            if (isBtn(0)) btnA = true;
+            if (isBtn(1)) btnB = true;
+            if (isBtn(2)) btnX = true;
+            if (isBtn(3)) btnY = true;
+            if (isBtn(8)) btnSelect = true;
+            if (isBtn(9)) btnStart = true;
         }
 
-        // 2. 8BitDo Arcade Stick X-input Layout A (compact left 2x2 cluster + Select/Start)
-        const btnA = isBtn(0);      // Bottom-1 (red): JUMP
-        const btnB = isBtn(1);      // Bottom-2 (red): SHOOT
-        const btnX = isBtn(2);      // Top-1 (red): RUN FASTER (backup alongside double-tap Left/Right)
-        const btnY = isBtn(3);      // Top-2 (red): MINI-MAP (staged themes)
-        const btnSelect = isBtn(8); // select / - / view: tap = MINI-MAP, hold + stick/btn = Host Combos
-        const btnStart = isBtn(9);  // start / + / menu: PAUSE / RESUME / RESPAWN / CONTINUE
+        // If a <select> dropdown still had focus (common on tablets), blur it automatically on first stick/button press
+        if ((up || down || left || right || btnA || btnB || btnX || btnY || btnSelect || btnStart) &&
+            activeEl && activeEl.tagName && activeEl.tagName.toUpperCase() === "SELECT") {
+            activeEl.blur();
+            if (this.canvas) this.canvas.focus();
+        }
 
         // Unlock Web Audio automatically on first stick or button interaction
         if (up || down || left || right || btnA || btnB || btnX || btnY || btnSelect || btnStart) {
