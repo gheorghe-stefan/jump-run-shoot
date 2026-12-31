@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "0.9.9";
-    public const string BuildTag = "Full Duke theme visual, hero animation (shoot, crawl-shoot, descend, dying), and Sound Effects revamp";
+    public const string Version = "0.9.10";
+    public const string BuildTag = "High-contrast Duke bronze/amber walls, yellow/brown ladder, and clean dark-blue night parallax backdrop";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";
