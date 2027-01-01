@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "1.0.6";
-    public const string BuildTag = "Restore full ground/turret monster density in Nature & Polar while gently reducing only flying birds/owls";
+    public const string Version = "1.0.7";
+    public const string BuildTag = "Map Gamepad X button directly to Nova/Screen-Nuke powerup activation (Z)";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

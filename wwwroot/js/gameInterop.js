@@ -358,7 +358,7 @@ window.gameInterop = {
             this.setInputSourceKey(this.gamepadHeldKeys, "ArrowDown", false);
             this.setInputSourceKey(this.gamepadHeldKeys, "ControlLeft", false);
             this.setInputSourceKey(this.gamepadHeldKeys, "AltLeft", false);
-            this.setInputSourceKey(this.gamepadHeldKeys, "ShiftLeft", false);
+            this.setInputSourceKey(this.gamepadHeldKeys, "KeyZ", false);
             this.setInputSourceKey(this.gamepadHeldKeys, "Tab", false);
         } else {
             // Clean tap on Select (released without pressing any host combo) toggles Mini-Map
@@ -374,7 +374,7 @@ window.gameInterop = {
             this.setInputSourceKey(this.gamepadHeldKeys, "ArrowDown", down);
             this.setInputSourceKey(this.gamepadHeldKeys, "ControlLeft", btnA);
             this.setInputSourceKey(this.gamepadHeldKeys, "AltLeft", btnB);
-            this.setInputSourceKey(this.gamepadHeldKeys, "ShiftLeft", btnX);
+            this.setInputSourceKey(this.gamepadHeldKeys, "KeyZ", btnX);
             this.setInputSourceKey(this.gamepadHeldKeys, "Tab", btnY);
         }
 
