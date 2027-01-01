@@ -9,7 +9,7 @@ using JumpRunShoot.Engine.World;
 
 namespace JumpRunShoot.Engine.Core;
 
-public sealed class GameEngine
+public sealed partial class GameEngine
 {
     public FrameBuffer FrameBuffer { get; } = new();
     public InputManager Input { get; } = new();
@@ -55,18 +55,25 @@ public sealed class GameEngine
     public void LoadThemeCheckpoint(int themeIndex, int stage, int score)
     {
         if (themeIndex < 0 || themeIndex >= ThemeRegistry.AllThemes.Length) return;
-        if (!ThemeRegistry.AllThemes[themeIndex].UsesMazeStages) return;
+        if (!ThemeRegistry.AllThemes[themeIndex].HasStageCheckpoints) return;
         _stageCheckpoints[themeIndex] = new StageCheckpoint(Math.Max(1, stage), Math.Max(0, score));
     }
 
     public void ApplySavedCheckpointForCurrentTheme()
     {
-        if (!CurrentTheme.UsesMazeStages || IsDemoMode || ForceHorizontalEndlessMode) return;
+        if (!CurrentTheme.HasStageCheckpoints || IsDemoMode || ForceHorizontalEndlessMode) return;
         var cp = GetThemeCheckpoint(CurrentThemeIndex);
         IsGameOver = false;
         IsPaused = false;
         IsMinimapOpen = false;
-        EnterMazeStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
+        if (CurrentTheme.IsArcadeShmup)
+        {
+            EnterSpaceShmupStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
+        }
+        else
+        {
+            EnterMazeStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
+        }
     }
 
     public void ResetCurrentThemeProgress()
@@ -78,7 +85,7 @@ public sealed class GameEngine
         IsGameOver = false;
         DeathMessage = string.Empty;
         Restart(CurrentSeed);
-        if (IsMazeModeActive)
+        if (IsMazeModeActive || IsSpaceShmupActive)
         {
             ShowNotification("PROGRESS RESET: STAGE 1", 2.4f, EgaColorIndex.BrightCyan);
         }
@@ -86,7 +93,7 @@ public sealed class GameEngine
 
     private void SaveCurrentThemeStageCheckpoint(int stage, int score)
     {
-        if (!CurrentTheme.UsesMazeStages || IsDemoMode || ForceHorizontalEndlessMode) return;
+        if (!CurrentTheme.HasStageCheckpoints || IsDemoMode || ForceHorizontalEndlessMode) return;
         var next = new StageCheckpoint(Math.Max(1, stage), Math.Max(0, score));
         if (!_stageCheckpoints.TryGetValue(CurrentThemeIndex, out var existing) || existing != next)
         {
@@ -102,8 +109,9 @@ public sealed class GameEngine
     public void SetHorizontalEndlessMode()
     {
         ForceHorizontalEndlessMode = true;
-        if (IsMazeModeActive)
+        if (IsMazeModeActive || IsSpaceShmupActive)
         {
+            ClearSpaceShmupState();
             ExitMazeModeToHorizontal(preservePlayerProgress: false);
         }
     }
@@ -112,8 +120,9 @@ public sealed class GameEngine
     {
         IsDemoMode = true;
         DemoGameOverTimer = 0f;
-        if (IsMazeModeActive)
+        if (IsMazeModeActive || IsSpaceShmupActive)
         {
+            ClearSpaceShmupState();
             ExitMazeModeToHorizontal(preservePlayerProgress: false);
         }
         AutoPilot.StartDemoMode();
@@ -190,8 +199,20 @@ public sealed class GameEngine
         SyncBossToCurrentTheme();
 
         bool wantsMaze = CurrentTheme.UsesMazeStages && !IsDemoMode && !ForceHorizontalEndlessMode;
-        if (wantsMaze)
+        bool wantsSpaceShmup = CurrentTheme.IsArcadeShmup && !IsDemoMode && !ForceHorizontalEndlessMode;
+        if (wantsSpaceShmup)
         {
+            if (!IsSpaceShmupActive || prevThemeIndex != themeIndex)
+            {
+                var cp = GetThemeCheckpoint(themeIndex);
+                IsPaused = false;
+                IsGameOver = false;
+                EnterSpaceShmupStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
+            }
+        }
+        else if (wantsMaze)
+        {
+            ClearSpaceShmupState();
             if (!IsMazeModeActive || prevThemeIndex != themeIndex)
             {
                 var cp = GetThemeCheckpoint(themeIndex);
@@ -200,8 +221,9 @@ public sealed class GameEngine
                 EnterMazeStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
             }
         }
-        else if (IsMazeModeActive)
+        else if (IsMazeModeActive || IsSpaceShmupActive)
         {
+            ClearSpaceShmupState();
             ExitMazeModeToHorizontal(preservePlayerProgress: false);
         }
 
@@ -476,12 +498,21 @@ public sealed class GameEngine
         DeathMessage = string.Empty;
         PendingAudioFlags = 0;
 
+        if (CurrentTheme.IsArcadeShmup && !IsDemoMode && !ForceHorizontalEndlessMode)
+        {
+            var cp = GetThemeCheckpoint(CurrentThemeIndex);
+            EnterSpaceShmupStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
+            return;
+        }
+
         if (CurrentTheme.UsesMazeStages && !IsDemoMode && !ForceHorizontalEndlessMode)
         {
             var cp = GetThemeCheckpoint(CurrentThemeIndex);
             EnterMazeStage(cp.Stage, preservePlayerProgress: false, checkpointScore: cp.Score);
             return;
         }
+
+        ClearSpaceShmupState();
 
         Vector2f spawnPos = FindRandomSpawnPosition(CurrentSeed);
         Player.Reset(spawnPos);
@@ -1335,13 +1366,13 @@ public sealed class GameEngine
         }
     }
 
-    public void SpawnProjectile(Vector2f pos, Vector2f vel, int damage, bool fromPlayer, bool piercing = false, bool isBossShot = false)
+    public void SpawnProjectile(Vector2f pos, Vector2f vel, int damage, bool fromPlayer, bool piercing = false, bool isBossShot = false, bool isMegaShot = false)
     {
         for (int i = 0; i < Projectiles.Length; i++)
         {
             if (!Projectiles[i].IsActive)
             {
-                Projectiles[i].Spawn(pos, vel, damage, fromPlayer, piercing, isBossShot);
+                Projectiles[i].Spawn(pos, vel, damage, fromPlayer, piercing, isBossShot, isMegaShot);
                 return;
             }
         }
@@ -1642,7 +1673,13 @@ public sealed class GameEngine
                 Player.HasRapidFire = true;
                 Player.HasPiercingPlasma = true;
                 Player.HasSpreadShot = true;
-                if (CurrentTheme.ZeroGravity)
+                if (IsSpaceShmupActive)
+                {
+                    Player.SpaceWeaponTier = PlayerEntity.MaxSpaceWeaponTier;
+                    Player.HasHighJumpBoots = false;
+                    Player.HasItemMagnet = false;
+                }
+                else if (CurrentTheme.ZeroGravity)
                 {
                     Player.HasHighJumpBoots = false;
                     Player.HasItemMagnet = true;
@@ -1695,7 +1732,7 @@ public sealed class GameEngine
 
         SyncThemeMetamorphosis(triggerTransitionAnimation: true);
 
-        // Stage Clear transition overlay (Maze Mode: celebrates Stage X clear, then generates Stage X+1!)
+        // Stage Clear transition overlay (Maze Mode & Space Shmup: celebrates Stage X clear, then launches Stage X+1!)
         if (StageClearTransitionTimer > 0f)
         {
             for (int i = 0; i < DeathEffects.Length; i++)
@@ -1709,7 +1746,14 @@ public sealed class GameEngine
             StageClearTransitionTimer -= dt;
             if (StageClearTransitionTimer <= 0f || Input.IsKeyJustPressed("Enter") || Input.IsKeyJustPressed("NumpadEnter"))
             {
-                EnterMazeStage(CurrentStage, preservePlayerProgress: true);
+                if (IsSpaceShmupActive)
+                {
+                    EnterSpaceShmupStage(CurrentStage, preservePlayerProgress: true);
+                }
+                else
+                {
+                    EnterMazeStage(CurrentStage, preservePlayerProgress: true);
+                }
             }
             return;
         }
@@ -1727,6 +1771,18 @@ public sealed class GameEngine
         if (ActiveNotification.Timer > 0f)
         {
             ActiveNotification.Timer -= dt;
+        }
+
+        if (Player.Health <= 0)
+        {
+            EnterGameOver("OUT OF HEALTH!");
+            return;
+        }
+
+        if (IsSpaceShmupActive)
+        {
+            UpdateSpaceShmup(dt);
+            return;
         }
 
         // Check if player fell below the world or ran out of health prior to frame update
@@ -2259,6 +2315,12 @@ public sealed class GameEngine
             }
         }
 
+        // 2b. Space Shmup Nova smart-bomb bonus: shatter meteors & wipe enemy bullets!
+        if (IsSpaceShmupActive)
+        {
+            kills += TriggerSpaceShmupNovaExtras();
+        }
+
         // 3. Deal heavy shockwave damage to an active nearby Stage Boss
         bool hitBoss = false;
         if (ActiveBoss.IsActive)
@@ -2402,8 +2464,8 @@ public sealed class GameEngine
                 28.0f, 28.0f, ActiveBoss.Facing);
         }
 
-        // Guaranteed victory reward drops (MedKit + bonus combat powerup) on the flat arena floor
-        float dropY = ActiveBoss.FloorY - 14.0f;
+        // Guaranteed victory reward drops (MedKit + bonus combat powerup)
+        float dropY = IsSpaceShmupActive ? 84.0f : (ActiveBoss.FloorY - 14.0f);
         float dropX = ActiveBoss.Position.X + ActiveBoss.Width * 0.3f;
         ForceSpawnPickup(PickupType.MedKit, new Vector2f(dropX, dropY));
         PickupType bonusType = !Player.HasSpreadShot
@@ -2419,6 +2481,11 @@ public sealed class GameEngine
             // Persist next stage checkpoint immediately so closing the tab during celebration still resumes on the new stage!
             SaveCurrentThemeStageCheckpoint(CurrentStage, Player.Score);
             StageClearTransitionTimer = 3.5f;
+        }
+        else if (IsSpaceShmupActive)
+        {
+            SaveCurrentThemeStageCheckpoint(CurrentStage, Player.Score);
+            StageClearTransitionTimer = 3.2f;
         }
     }
 
@@ -2622,26 +2689,42 @@ public sealed class GameEngine
         // 1. Theme Background
         CurrentTheme.DrawBackground(FrameBuffer, Camera);
 
-        // 2. Visible Tiles inside 320x184 viewport
-        int minCol = (int)MathF.Floor(Camera.X / PhysicsConstants.TileSize);
-        int maxCol = (int)MathF.Ceiling((Camera.X + Camera.ViewportWidth) / PhysicsConstants.TileSize);
-        int minRow = (int)MathF.Floor(Camera.Y / PhysicsConstants.TileSize);
-        int maxRow = (int)MathF.Ceiling((Camera.Y + Camera.ViewportHeight) / PhysicsConstants.TileSize);
-
-        for (int r = minRow; r <= maxRow; r++)
+        // 2. Visible Tiles inside 320x184 viewport (skipped in Space Shmup open-space mode)
+        if (!IsSpaceShmupActive)
         {
-            for (int c = minCol; c <= maxCol; c++)
+            int minCol = (int)MathF.Floor(Camera.X / PhysicsConstants.TileSize);
+            int maxCol = (int)MathF.Ceiling((Camera.X + Camera.ViewportWidth) / PhysicsConstants.TileSize);
+            int minRow = (int)MathF.Floor(Camera.Y / PhysicsConstants.TileSize);
+            int maxRow = (int)MathF.Ceiling((Camera.Y + Camera.ViewportHeight) / PhysicsConstants.TileSize);
+
+            for (int r = minRow; r <= maxRow; r++)
             {
-                TileType type = Grid.GetTile(c, r);
-                if (type != TileType.Empty)
+                for (int c = minCol; c <= maxCol; c++)
                 {
-                    int screenX = Camera.WorldToScreenX(c * PhysicsConstants.TileSize);
-                    int screenY = Camera.WorldToScreenY(r * PhysicsConstants.TileSize);
-                    CurrentTheme.DrawTile(FrameBuffer, type, screenX, screenY, c, r);
-                    if (type == TileType.Crate && _crateContents.TryGetValue((c, r), out var crateLootType))
+                    TileType type = Grid.GetTile(c, r);
+                    if (type != TileType.Empty)
                     {
-                        GameRenderer.DrawCrateLootOverlay(FrameBuffer, CurrentTheme.Assets, crateLootType, screenX, screenY, Player.AnimTimer);
+                        int screenX = Camera.WorldToScreenX(c * PhysicsConstants.TileSize);
+                        int screenY = Camera.WorldToScreenY(r * PhysicsConstants.TileSize);
+                        CurrentTheme.DrawTile(FrameBuffer, type, screenX, screenY, c, r);
+                        if (type == TileType.Crate && _crateContents.TryGetValue((c, r), out var crateLootType))
+                        {
+                            GameRenderer.DrawCrateLootOverlay(FrameBuffer, CurrentTheme.Assets, crateLootType, screenX, screenY, Player.AnimTimer);
+                        }
                     }
+                }
+            }
+        }
+        else
+        {
+            // 2b. Space Shmup Drifting Meteors & Asteroids
+            for (int i = 0; i < Meteors.Length; i++)
+            {
+                if (Meteors[i].IsActive)
+                {
+                    int mx = Camera.WorldToScreenX(Meteors[i].Position.X);
+                    int my = Camera.WorldToScreenY(Meteors[i].Position.Y);
+                    GameRenderer.DrawMeteor(FrameBuffer, in Meteors[i], mx, my);
                 }
             }
         }
@@ -2713,6 +2796,10 @@ public sealed class GameEngine
         {
             GameRenderer.DrawMazeStageHud(FrameBuffer, Player, CurrentStage, hasActiveNotification);
         }
+        else if (IsSpaceShmupActive)
+        {
+            GameRenderer.DrawSpaceShmupHud(FrameBuffer, Player, CurrentStage, SpaceStageProgress, SpaceBossSpawned, hasActiveNotification);
+        }
 
         if (IsDemoMode)
         {
@@ -2781,7 +2868,7 @@ public sealed class GameEngine
             string scoreLine = $"FINAL SCORE: {Player.Score:D6}";
             FrameBuffer.DrawText((320 - scoreLine.Length * 8) / 2, 104, scoreLine, EgaColorIndex.BrightGreen);
 
-            string prompt = IsMazeModeActive && CurrentStage > 1
+            string prompt = (IsMazeModeActive || IsSpaceShmupActive) && CurrentStage > 1
                 ? $"PRESS ANY KEY TO RETRY STAGE {CurrentStage}"
                 : "PRESS ANY KEY TO RESPAWN";
             FrameBuffer.DrawText((320 - prompt.Length * 8) / 2, 126, prompt, EgaColorIndex.BrightCyan);
@@ -2792,7 +2879,9 @@ public sealed class GameEngine
                 EgaPalette.GetRgba(EgaColorIndex.BrightGreen), EgaPalette.GetRgba(EgaColorIndex.Green));
             string clearTitle = $"* STAGE {Math.Max(1, CurrentStage - 1)} CLEARED! *";
             FrameBuffer.DrawText((320 - clearTitle.Length * 8) / 2, 66, clearTitle, EgaColorIndex.BrightGreen);
-            string nextStageLine = $"GENERATING STAGE {CurrentStage} FORTRESS...";
+            string nextStageLine = IsSpaceShmupActive
+                ? $"LAUNCHING STAGE {CurrentStage} SECTOR..."
+                : $"GENERATING STAGE {CurrentStage} FORTRESS...";
             FrameBuffer.DrawText((320 - nextStageLine.Length * 8) / 2, 86, nextStageLine, EgaColorIndex.Yellow);
             string scoreLine = $"SCORE: {Player.Score:D6}   +2 HP BONUS";
             FrameBuffer.DrawText((320 - scoreLine.Length * 8) / 2, 102, scoreLine, EgaColorIndex.BrightWhite);

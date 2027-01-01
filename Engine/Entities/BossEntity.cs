@@ -83,6 +83,7 @@ public sealed class BossEntity
         AttackAnimTimer = 0f;
         VolleyCounter = 0;
         IsEngagedOnScreen = false;
+        IsSpaceShmupBoss = false;
     }
 
     public void Spawn(
@@ -195,6 +196,53 @@ public sealed class BossEntity
         Velocity = new Vector2f(spawnOnRightSide ? -20.0f : 20.0f, 0f);
     }
 
+    /// <summary>
+    /// Spawns a Space Invaders horizontal arcade shmup Stage Boss on the right edge of the scrolling viewport.
+    /// Glides smoothly into position and tracks camera scroll while sweeping vertically and firing multi-way salvos.
+    /// </summary>
+    public void SpawnInSpaceShmup(
+        int stage,
+        float cameraX,
+        float spriteWidth,
+        float spriteHeight,
+        float muzzleOffsetX = 14.0f,
+        float muzzleOffsetY = 76.0f)
+    {
+        IsActive = true;
+        IsSpaceShmupBoss = true;
+        Stage = Math.Max(1, stage);
+        ArenaStartChunk = -2; // Suppresses horizontal energy barrier; open space arena
+        SpawnedOnRightSide = true;
+        ArenaLeftX = cameraX;
+        ArenaRightX = cameraX + 320.0f;
+        MaxCameraX = cameraX;
+        RightBarrierX = cameraX + 320.0f;
+        FloorY = 184.0f;
+
+        Width = spriteWidth;
+        Height = spriteHeight;
+        MuzzleOffsetX = muzzleOffsetX;
+        MuzzleOffsetY = muzzleOffsetY;
+        IsFloating = true;
+        Facing = Direction.Left;
+
+        MaxHealth = CalculateMaxHealth(Stage);
+        Health = MaxHealth;
+        AnimTimer = 0f;
+        HitFlashTimer = 0f;
+        ShootCooldown = 1.6f;
+        TelegraphTimer = 0f;
+        AttackAnimTimer = 0f;
+        VolleyCounter = 0;
+        IsEngagedOnScreen = true;
+
+        Position = new Vector2f(cameraX + 324.0f, MathF.Max(2.0f, (184.0f - Height) * 0.5f));
+        var muzzle = GetCurrentMuzzlePosition();
+        LastFireX = muzzle.X;
+        LastFireY = muzzle.Y;
+        Velocity = Vector2f.Zero;
+    }
+
     public void AdaptToTheme(float spriteWidth, float spriteHeight, bool isFloating, float muzzleOffsetX = 14.0f, float muzzleOffsetY = 76.0f)
     {
         if (!IsActive) return;
@@ -231,6 +279,7 @@ public sealed class BossEntity
     /// slips behind its back!), and emits periodic 360-degree multi-directional attack volleys.
     /// </summary>
     public bool SpawnedOnRightSide = true;
+    public bool IsSpaceShmupBoss = false;
     public bool IsInMazeChamber => ArenaStartChunk < 0;
 
     public int Update(
@@ -251,6 +300,56 @@ public sealed class BossEntity
 
         // Temporary HP bar & active shooting engage while the boss arena is on/near screen.
         // In multi-floor mazes, also verify vertical overlap so the boss never fires through ceilings from other floors.
+        if (IsSpaceShmupBoss)
+        {
+            ArenaLeftX = cameraX;
+            ArenaRightX = cameraX + viewportWidth;
+            MaxCameraX = cameraX;
+            RightBarrierX = cameraX + viewportWidth;
+            IsEngagedOnScreen = true;
+            Facing = Direction.Left;
+
+            float stageSpeedBoostShmup = 1.0f + MathF.Min(0.55f, (Stage - 1) * 0.14f);
+            float targetRightX = cameraX + viewportWidth - Width - 8.0f;
+            float entryProgress = Math.Clamp(AnimTimer / 1.4f, 0f, 1f);
+            float easedEntry = 1f - (1f - entryProgress) * (1f - entryProgress);
+            float hoverOffsetX = entryProgress >= 1f
+                ? MathF.Sin((AnimTimer - 1.4f) * 0.9f * stageSpeedBoostShmup) * 14.0f
+                : 0f;
+            Position.X = (cameraX + viewportWidth + 4.0f) * (1f - easedEntry) + (targetRightX - 10.0f + hoverOffsetX) * easedEntry;
+
+            float minYShmup = 2.0f;
+            float maxYShmup = MathF.Max(minYShmup + 4.0f, viewportHeight - Height - 2.0f);
+            float midYShmup = (minYShmup + maxYShmup) * 0.5f;
+            float ampYShmup = MathF.Max(4.0f, (maxYShmup - minYShmup) * 0.5f);
+            Position.Y = midYShmup + MathF.Sin(AnimTimer * 1.15f * stageSpeedBoostShmup) * ampYShmup;
+
+            if (entryProgress < 0.85f)
+            {
+                return 0;
+            }
+
+            if (TelegraphTimer > 0f)
+            {
+                TelegraphTimer -= dt;
+                if (TelegraphTimer <= 0f)
+                {
+                    TelegraphTimer = 0f;
+                    AttackAnimTimer = 0.45f;
+                    return EmitMultiDirectionalVolley(playerPos, outPositions, outVelocities);
+                }
+                return 0;
+            }
+
+            ShootCooldown -= dt;
+            if (ShootCooldown <= 0f)
+            {
+                ShootCooldown = MathF.Max(0.85f, 1.45f - (Stage - 1) * 0.12f);
+                TelegraphTimer = 0.25f;
+            }
+            return 0;
+        }
+
         bool onScreenX = (cameraX + viewportWidth >= Position.X - 48.0f) && (cameraX <= RightBarrierX + 32.0f);
         bool onScreenY = !IsInMazeChamber || (cameraY + viewportHeight >= FloorY - 320.0f && cameraY <= FloorY + 32.0f);
         IsEngagedOnScreen = onScreenX && onScreenY;

@@ -411,7 +411,7 @@ public class CombatAndPickupsTests
     [Fact]
     public void ItemMagnet_InZeroGravityThemes_PullsNearbyPickupsAndLoadsThemeBadges()
     {
-        foreach (int zeroGThemeIdx in new[] { 2, 3 }) // Underwater & Space
+        foreach (int zeroGThemeIdx in new[] { 2 }) // Underwater uses ItemMagnet (Space Shmup drops Magnet since pickups drift toward player)
         {
             var engine = new GameEngine("MAGNET_PULL_TEST");
             engine.SetTheme(zeroGThemeIdx);

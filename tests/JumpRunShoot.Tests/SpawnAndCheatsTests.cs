@@ -92,7 +92,19 @@ public class SpawnAndCheatsTests
         Assert.True(engine.Player.HasPiercingPlasma);
         Assert.False(engine.Player.HasItemMagnet);
 
-        // Switching to zero-gravity theme (Space) and pressing KeyU grants ItemMagnet instead of HighJumpBoots
+        // Switching to zero-gravity Underwater theme (2) and pressing KeyU grants ItemMagnet instead of HighJumpBoots
+        engine.Input.HandleKeyUp("KeyU");
+        engine.Update(0.016f);
+        engine.SetTheme(2);
+        engine.Input.HandleKeyDown("KeyU");
+        engine.Update(0.016f);
+
+        Assert.True(engine.Player.HasRapidFire);
+        Assert.True(engine.Player.HasPiercingPlasma);
+        Assert.True(engine.Player.HasItemMagnet);
+        Assert.False(engine.Player.HasHighJumpBoots);
+
+        // Switching to Space Shmup (3) and pressing KeyU grants Max Weapon Tier 4 without ItemMagnet
         engine.Input.HandleKeyUp("KeyU");
         engine.Update(0.016f);
         engine.SetTheme(3);
@@ -101,7 +113,9 @@ public class SpawnAndCheatsTests
 
         Assert.True(engine.Player.HasRapidFire);
         Assert.True(engine.Player.HasPiercingPlasma);
-        Assert.True(engine.Player.HasItemMagnet);
+        Assert.True(engine.Player.HasSpreadShot);
+        Assert.Equal(PlayerEntity.MaxSpaceWeaponTier, engine.Player.SpaceWeaponTier);
+        Assert.False(engine.Player.HasItemMagnet);
         Assert.False(engine.Player.HasHighJumpBoots);
     }
 

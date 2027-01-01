@@ -8,8 +8,10 @@ public struct Projectile
     public bool FromPlayer;
     public bool Piercing;
     public bool IsBossShot;
+    public bool IsMegaShot;
     public bool HitBoss;
     public ulong HitMonstersMask;
+    public ulong HitMeteorsMask;
     public Vector2f Position;
     public Vector2f Velocity;
     public int Damage;
@@ -21,9 +23,11 @@ public struct Projectile
 
     public AABB BoundingBox => IsBossShot
         ? new(Position.X - 1.0f, Position.Y - 1.0f, 8.0f, 8.0f)
-        : new(Position.X, Position.Y, Width, Height);
+        : (IsMegaShot
+            ? new(Position.X - 2.0f, Position.Y - 3.0f, 12.0f, 10.0f)
+            : new(Position.X, Position.Y, Width, Height));
 
-    public void Spawn(Vector2f pos, Vector2f vel, int damage, bool fromPlayer, bool piercing = false, bool isBossShot = false)
+    public void Spawn(Vector2f pos, Vector2f vel, int damage, bool fromPlayer, bool piercing = false, bool isBossShot = false, bool isMegaShot = false)
     {
         Position = pos;
         Velocity = vel;
@@ -31,8 +35,10 @@ public struct Projectile
         FromPlayer = fromPlayer;
         Piercing = piercing;
         IsBossShot = isBossShot;
+        IsMegaShot = isMegaShot;
         HitBoss = false;
         HitMonstersMask = 0;
+        HitMeteorsMask = 0;
         Lifetime = 0.0f;
         IsActive = true;
     }

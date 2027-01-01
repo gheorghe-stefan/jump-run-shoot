@@ -120,6 +120,21 @@ public sealed class SpriteBuilder
         SetPixel(cx, cy + 1, color);
     }
 
+    public void FillCircle(int cx, int cy, int radius, EgaColorIndex color)
+    {
+        int r2 = radius * radius;
+        for (int dy = -radius; dy <= radius; dy++)
+        {
+            for (int dx = -radius; dx <= radius; dx++)
+            {
+                if (dx * dx + dy * dy <= r2)
+                {
+                    SetPixel(cx + dx, cy + dy, color);
+                }
+            }
+        }
+    }
+
     public void FillRect(int x, int y, int w, int h, EgaColorIndex color)
     {
         int x0 = Math.Max(0, x);

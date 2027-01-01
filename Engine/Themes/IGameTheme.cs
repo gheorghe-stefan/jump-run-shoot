@@ -14,6 +14,8 @@ public interface IGameTheme
     bool HeavyGuardMeleeOnly => false;
     bool LowProfileGroundPlayer => false;
     bool UsesMazeStages => true;
+    bool IsArcadeShmup => false;
+    bool HasStageCheckpoints => UsesMazeStages || IsArcadeShmup;
     bool HasBossEncounters => Assets.BossSprites is { Length: >= 2 };
     void DrawBackground(FrameBuffer fb, Camera2D camera);
     void DrawTile(FrameBuffer fb, TileType type, int screenX, int screenY, int col, int row);
@@ -45,6 +47,7 @@ public abstract class SpriteThemeBase : IGameTheme
     public virtual bool HeavyGuardMeleeOnly => Assets.HeavyGuardMeleeOnly;
     public virtual bool LowProfileGroundPlayer => Assets.LowProfileGroundPlayer;
     public virtual bool UsesMazeStages => true;
+    public virtual bool IsArcadeShmup => false;
     public virtual bool HasBossEncounters => Assets.BossSprites is { Length: >= 2 };
 
     public void DrawBackground(FrameBuffer fb, Camera2D camera) =>

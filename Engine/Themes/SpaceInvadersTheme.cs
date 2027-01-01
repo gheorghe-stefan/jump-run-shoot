@@ -18,6 +18,8 @@ public sealed class SpaceInvadersTheme : SpriteThemeBase
     public const string DisplayName = "Space Invaders";
 
     public override bool ZeroGravity => true;
+    public override bool UsesMazeStages => false;
+    public override bool IsArcadeShmup => true;
     public override string BgmTrack => "audio/bgm_space.wav";
 
     public static readonly ThemeAssetPack StaticAssets = LoadOrBakeAssets();

@@ -13,8 +13,7 @@ namespace JumpRunShoot.Tests;
 public class BossAndPolishV0737Tests
 {
     [Theory]
-    [InlineData(2)] // Underwater
-    [InlineData(3)] // Space Invaders
+    [InlineData(2)] // Underwater (Zero-G maze with 1-cell tunnels; Space is open-space Shmup without tile tunnels)
     public void ZeroGravityPlayer_IsOneCellTall_AndFliesThroughOneCellTunnel(int themeIndex)
     {
         var engine = new GameEngine("ZEROG_TUNNEL_TEST");

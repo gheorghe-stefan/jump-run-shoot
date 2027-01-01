@@ -15,19 +15,24 @@ public class MazeFortressTests
     {
         var engine = new GameEngine("ALL_THEMES_MAZE_ALPHA");
 
-        // Themes 0..3 (Duke, Forest, Underwater, Space) use multi-floor Maze Stages with keycards & Boss Hangars;
+        // Themes 0..2 (Duke, Forest, Underwater) use multi-floor Maze Stages with keycards & Boss Hangars;
+        // Theme 3 (Space Invaders) uses Major Stryker-style Horizontal Arcade Space Shmup stages with Stage Boss;
         // Themes 4..5 (Polar, Nature) use classic endless horizontal scrolling with periodic Stage Bosses!
         for (int themeIdx = 0; themeIdx < ThemeRegistry.AllThemes.Length; themeIdx++)
         {
             var theme = ThemeRegistry.AllThemes[themeIdx];
-            bool expectedMaze = themeIdx <= 3;
+            bool expectedMaze = themeIdx <= 2;
+            bool expectedShmup = themeIdx == 3;
             Assert.Equal(expectedMaze, theme.UsesMazeStages);
+            Assert.Equal(expectedShmup, theme.IsArcadeShmup);
+            Assert.Equal(expectedMaze || expectedShmup, theme.HasStageCheckpoints);
             Assert.True(theme.HasBossEncounters, $"Theme {themeIdx} ({theme.Name}) must have a Stage Boss.");
             Assert.NotNull(theme.Assets.BossSprites);
             Assert.Equal(4, theme.Assets.BossSprites!.Length);
 
             engine.SetTheme(themeIdx);
             Assert.Equal(expectedMaze, engine.IsMazeModeActive);
+            Assert.Equal(expectedShmup, engine.IsSpaceShmupActive);
             Assert.Equal(expectedMaze, engine.Grid.IsFiniteMaze);
         }
 

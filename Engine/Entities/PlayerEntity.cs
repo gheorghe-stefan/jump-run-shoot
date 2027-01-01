@@ -69,6 +69,12 @@ public sealed class PlayerEntity
     public bool HasItemMagnet = false;
     public bool HasPiercingPlasma = false;
     public bool HasSpreadShot = false;
+    /// <summary>
+    /// Space Invaders Arcade Shmup composable weapon upgrade tier (1 = Single, 2 = Dual Parallel,
+    /// 3 = Triple Spread, 4 = Mega Piercing Cannon + Spread). Resets to 1 when taking HP damage!
+    /// </summary>
+    public const int MaxSpaceWeaponTier = 4;
+    public int SpaceWeaponTier = 1;
     public bool HasRedKeycard = false;
     public bool HasGreenKeycard = false;
     public bool HasBlueKeycard = false;
@@ -150,6 +156,7 @@ public sealed class PlayerEntity
         HasItemMagnet = false;
         HasPiercingPlasma = false;
         HasSpreadShot = false;
+        SpaceWeaponTier = 1;
         ClearKeycards();
         ShootCooldown = 0.0f;
         PendingShoot = false;
@@ -820,5 +827,6 @@ public sealed class PlayerEntity
         HasItemMagnet = false;
         HasPiercingPlasma = false;
         HasSpreadShot = false;
+        SpaceWeaponTier = 1;
     }
 }

@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "1.0.7";
-    public const string BuildTag = "Map Gamepad X button directly to Nova/Screen-Nuke powerup activation (Z)";
+    public const string Version = "1.1.0";
+    public const string BuildTag = "Space Invaders Major Stryker Horizontal Arcade Shmup: 4-way flight, meteors, 5 enemy ship types, 4-tier composable weapons & stage boss";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

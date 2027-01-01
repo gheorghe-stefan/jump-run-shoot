@@ -199,7 +199,7 @@ public class CrateDestructionAndMonsterCollisionTests
     public void DestroyCrate_InZeroGravityTheme_DestroysCrateWithoutDroppingObjectsAbove()
     {
         var engine = new GameEngine("CRATE_ZEROG_TEST");
-        engine.SetTheme(3); // Space Invaders (ZeroGravity = true)
+        engine.SetTheme(2); // Underwater (ZeroGravity = true with tile crates)
         int ts = PhysicsConstants.TileSize;
 
         for (int c = 4; c <= 12; c++)

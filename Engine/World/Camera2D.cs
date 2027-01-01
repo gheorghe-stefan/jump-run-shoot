@@ -24,6 +24,12 @@ public sealed class Camera2D
         Y = 0;
     }
 
+    public void SetPosition(float x, float y)
+    {
+        X = x;
+        Y = y;
+    }
+
     public void SnapTo(Vector2f target)
     {
         X = target.X + (PhysicsConstants.PlayerWidth * 0.5f) - (ViewportWidth * 0.5f);

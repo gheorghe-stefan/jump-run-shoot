@@ -27,7 +27,7 @@
                     <option value="@i">@ThemeRegistry.AllThemes[i].Name</option>
                 }
             </select>
-            @if (_engine?.CurrentTheme.UsesMazeStages == true)
+            @if (_engine?.CurrentTheme.HasStageCheckpoints == true)
             {
                 <button class="retro-btn btn-reset" @onclick="ResetStageProgress" title="Reset saved stage and score for this theme">RESET</button>
             }
@@ -216,7 +216,7 @@
                     // Load per-theme saved stage-start checkpoints for all staged themes before entering the active theme
                     for (int t = 0; t < ThemeRegistry.AllThemes.Length; t++)
                     {
-                        if (!ThemeRegistry.AllThemes[t].UsesMazeStages) continue;
+                        if (!ThemeRegistry.AllThemes[t].HasStageCheckpoints) continue;
                         var savedProg = await JSRuntime.InvokeAsync<StageProgressDto>("gameInterop.getStageProgress", ThemeRegistry.GetSlug(t));
                         if (savedProg != null && (savedProg.Stage > 1 || savedProg.Score > 0))
                         {
@@ -233,7 +233,7 @@
                         InputSeed = resolvedSeed;
                         _engine.Restart(InputSeed);
                     }
-                    else if (_engine.CurrentTheme.UsesMazeStages)
+                    else if (_engine.CurrentTheme.HasStageCheckpoints)
                     {
                         _engine.ApplySavedCheckpointForCurrentTheme();
                     }
@@ -333,7 +333,7 @@
         if (_engine.StageCheckpointVersion != _lastSyncedCheckpointVersion)
         {
             _lastSyncedCheckpointVersion = _engine.StageCheckpointVersion;
-            if (!_engine.IsDemoMode && _engine.CurrentTheme.UsesMazeStages)
+            if (!_engine.IsDemoMode && _engine.CurrentTheme.HasStageCheckpoints)
             {
                 var cp = _engine.GetThemeCheckpoint(_engine.CurrentThemeIndex);
                 string themeSlug = ThemeRegistry.GetSlug(_engine.CurrentThemeIndex);

@@ -57,6 +57,79 @@ public static class GameRenderer
     private static readonly EgaSprite[] KeycardGreenSprites = BakeKeycardFrames(EgaColorIndex.BrightGreen, EgaColorIndex.Green);
     private static readonly EgaSprite[] KeycardBlueSprites = BakeKeycardFrames(EgaColorIndex.BrightCyan, EgaColorIndex.BrightBlue);
 
+    private static readonly EgaSprite[] SmallMeteorSprites = new[]
+    {
+        BakeSmallMeteor(frame: 0),
+        BakeSmallMeteor(frame: 1)
+    };
+
+    private static readonly EgaSprite[] LargeMeteorSprites = new[]
+    {
+        BakeLargeMeteor(frame: 0),
+        BakeLargeMeteor(frame: 1)
+    };
+
+    private static EgaSprite BakeSmallMeteor(int frame) =>
+        EgaSprite.Bake(16, 16, b =>
+        {
+            // Chunky jagged 16x16 EGA space rock with 1px black outline, craters & warm mineral fissures
+            b.FillCircle(8, 8, 7, EgaColorIndex.Black);
+            b.FillCircle(8, 8, 6, EgaColorIndex.Brown);
+            b.FillCircle(7, 7, 5, EgaColorIndex.DarkGray);
+            // Jagged rock silhouette bumps
+            b.FillRect(4, 2, 7, 2, EgaColorIndex.Black);
+            b.FillRect(5, 3, 5, 2, EgaColorIndex.LightGray);
+            b.FillRect(11, 6, 3, 5, EgaColorIndex.Brown);
+            b.DrawVLine(14, 6, 5, EgaColorIndex.Black);
+            // Crisp craters shifting between spin frames
+            int shift = frame == 0 ? 0 : 2;
+            b.FillRect(4 + shift, 5, 3, 3, EgaColorIndex.Black);
+            b.SetPixel(5 + shift, 6, EgaColorIndex.DarkGray);
+            b.FillRect(9 - shift, 9, 3, 2, EgaColorIndex.Black);
+            b.SetPixel(10 - shift, 9, EgaColorIndex.Brown);
+            // Hot glowing mineral vein highlight
+            b.SetPixel(6, 4, EgaColorIndex.BrightWhite);
+            b.SetPixel(7 + shift, 8, EgaColorIndex.Yellow);
+            b.SetPixel(8 + shift, 8, EgaColorIndex.BrightRed);
+        });
+
+    private static EgaSprite BakeLargeMeteor(int frame) =>
+        EgaSprite.Bake(28, 28, b =>
+        {
+            // Heavy 28x28 EGA iron asteroid with 1px black outline, deep craters & molten cracks
+            b.FillCircle(14, 14, 13, EgaColorIndex.Black);
+            b.FillCircle(14, 14, 12, EgaColorIndex.Brown);
+            b.FillCircle(13, 13, 10, EgaColorIndex.DarkGray);
+            // Faceted sunlit upper-left rock ridge
+            b.FillCircle(10, 9, 5, EgaColorIndex.LightGray);
+            b.FillCircle(11, 10, 4, EgaColorIndex.DarkGray);
+            b.DrawHLine(8, 3, 10, EgaColorIndex.LightGray);
+            b.DrawHLine(7, 2, 12, EgaColorIndex.Black);
+            // Deep dark craters rotating subtly per frame
+            int dx = frame == 0 ? 0 : 3;
+            int dy = frame == 0 ? 0 : -2;
+            b.FillCircle(9 + dx, 11 + dy, 3, EgaColorIndex.Black);
+            b.FillCircle(9 + dx, 11 + dy, 2, EgaColorIndex.Brown);
+            b.FillCircle(18 - dx, 17 - dy, 3, EgaColorIndex.Black);
+            b.FillCircle(18 - dx, 17 - dy, 2, EgaColorIndex.DarkGray);
+            b.FillRect(11, 19, 4, 3, EgaColorIndex.Black);
+            b.FillRect(12, 20, 2, 1, EgaColorIndex.Brown);
+            // Molten orange/yellow core fracture lines
+            b.DrawHLine(12, 14, 5, EgaColorIndex.BrightRed);
+            b.SetPixel(13 + (frame * 2), 14, EgaColorIndex.Yellow);
+            b.SetPixel(14, 13, EgaColorIndex.Yellow);
+            b.SetPixel(9, 5, EgaColorIndex.BrightWhite);
+        });
+
+    public static void DrawMeteor(FrameBuffer fb, in MeteorObstacle meteor, int screenX, int screenY)
+    {
+        if (screenX < -32 || screenX > 320 || screenY < -32 || screenY > 200) return;
+        EgaSprite[] frames = meteor.IsLarge ? LargeMeteorSprites : SmallMeteorSprites;
+        int frameIdx = Math.Abs((int)(meteor.AnimTimer * (meteor.IsLarge ? 3.0f : 5.0f))) % frames.Length;
+        bool flipX = ((int)(meteor.AnimTimer * (meteor.IsLarge ? 1.5f : 2.5f)) % 2) == 1;
+        fb.DrawSprite(frames[frameIdx], screenX, screenY, flipX, hitFlash: meteor.HitFlashTimer > 0f);
+    }
+
     private static EgaSprite BakeSecurityDoor(EgaColorIndex bright, EgaColorIndex dark) =>
         EgaSprite.Bake(16, 16, b =>
         {
@@ -383,6 +456,25 @@ public static class GameRenderer
             fb.FillCircle(cx, cy, 4, EgaColorIndex.Black);
             fb.FillCircle(cx, cy, 3, outerCol);
             fb.FillRect(cx - 1, cy - 1, 3, 3, coreCol);
+            return;
+        }
+
+        if (projectile.FromPlayer && projectile.IsMegaShot)
+        {
+            // Tier 4 Space Shmup Mega Piercing Plasma Cannon Orb!
+            bool pulse = ((int)(projectile.Lifetime * 22.0f) % 2 == 0);
+            int cx = screenX + 4;
+            int cy = screenY + 2;
+            // Blazing cyan/white ion wake tail
+            for (int k = 1; k <= 8; k++)
+            {
+                int tx = cx - k * 2;
+                fb.FillRect(tx, cy - (k <= 4 ? 1 : 0), 2, k <= 4 ? 3 : 1,
+                    k <= 3 ? EgaColorIndex.BrightCyan : (k <= 6 ? EgaColorIndex.Cyan : EgaColorIndex.Blue));
+            }
+            fb.FillCircle(cx, cy, 5, EgaColorIndex.Black);
+            fb.FillCircle(cx, cy, 4, pulse ? EgaColorIndex.BrightCyan : EgaColorIndex.Yellow);
+            fb.FillCircle(cx, cy, 2, EgaColorIndex.BrightWhite);
             return;
         }
 
@@ -1215,6 +1307,53 @@ public static class GameRenderer
         DrawKeySlot(kx, player.HasRedKeycard, EgaColorIndex.BrightRed, EgaColorIndex.Red);
         DrawKeySlot(kx + 12, player.HasGreenKeycard, EgaColorIndex.BrightGreen, EgaColorIndex.Green);
         DrawKeySlot(kx + 24, player.HasBlueKeycard, EgaColorIndex.BrightCyan, EgaColorIndex.Blue);
+    }
+
+    /// <summary>
+    /// Compact retro EGA Stage, Composable Weapon Tier (W1..W4), and Boss-wave progress strip
+    /// rendered in Space Invaders horizontal arcade shmup mode.
+    /// </summary>
+    public static void DrawSpaceShmupHud(
+        FrameBuffer fb,
+        PlayerEntity player,
+        int stageNumber,
+        float stageProgress,
+        bool bossSpawned,
+        bool hasActiveNotification)
+    {
+        int hudY = hasActiveNotification ? 36 : 19;
+        string stgText = $"S{Math.Max(1, stageNumber)}";
+        int tier = Math.Clamp(player.SpaceWeaponTier, 1, PlayerEntity.MaxSpaceWeaponTier);
+        if (player.HasSpreadShot && tier < 3) tier = 3;
+
+        const int boxW = 112;
+        fb.DrawBeveledBox(4, hudY, boxW, 13, EgaColorIndex.Black, EgaColorIndex.BrightCyan, EgaColorIndex.Blue);
+        fb.DrawText(7, hudY + 3, stgText, EgaColorIndex.Yellow);
+
+        // Weapon level pips (1..4)
+        int wx = 7 + stgText.Length * 8 + 4;
+        fb.DrawText(wx, hudY + 3, "W", EgaColorIndex.BrightCyan);
+        int pipX = wx + 9;
+        for (int t = 1; t <= PlayerEntity.MaxSpaceWeaponTier; t++)
+        {
+            EgaColorIndex col = t <= tier
+                ? (t == 4 ? EgaColorIndex.BrightMagenta : (t == 3 ? EgaColorIndex.Yellow : EgaColorIndex.BrightCyan))
+                : EgaColorIndex.DarkGray;
+            fb.FillRect(pipX + (t - 1) * 6, hudY + 3, 5, 7, col);
+            fb.DrawRect(pipX + (t - 1) * 6, hudY + 3, 5, 7, EgaColorIndex.Black);
+        }
+
+        // Mini stage progress bar to Boss encounter
+        int barX = pipX + 27;
+        int barW = 42;
+        fb.FillRect(barX, hudY + 4, barW, 5, EgaColorIndex.Black);
+        fb.DrawRect(barX, hudY + 4, barW, 5, bossSpawned ? EgaColorIndex.BrightRed : EgaColorIndex.DarkGray);
+        int fillW = bossSpawned ? (barW - 2) : (int)MathF.Round(Math.Clamp(stageProgress, 0f, 1f) * (barW - 2));
+        if (fillW > 0)
+        {
+            EgaColorIndex fillCol = bossSpawned ? EgaColorIndex.BrightRed : EgaColorIndex.BrightGreen;
+            fb.FillRect(barX + 1, hudY + 5, fillW, 3, fillCol);
+        }
     }
 
     /// <summary>
