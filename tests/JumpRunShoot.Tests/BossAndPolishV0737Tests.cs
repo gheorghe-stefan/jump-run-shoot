@@ -121,7 +121,7 @@ public class BossAndPolishV0737Tests
             Assert.NotNull(theme.Assets.BossSprites);
             Assert.Equal(4, theme.Assets.BossSprites!.Length);
             Assert.InRange(theme.Assets.BossSprites[0].Width, 130, 184);
-            Assert.InRange(theme.Assets.BossSprites[0].Height, 130, 162);
+            Assert.InRange(theme.Assets.BossSprites[0].Height, theme.IsArcadeShmup ? 72 : 130, 162);
             Assert.False(string.IsNullOrWhiteSpace(theme.Assets.BossDisplayName));
             Assert.True(theme.Assets.BossMuzzleOffsetX >= 8 && theme.Assets.BossMuzzleOffsetX <= 64);
             Assert.True(theme.Assets.BossMuzzleOffsetY >= 30 && theme.Assets.BossMuzzleOffsetY <= 110);
@@ -416,12 +416,13 @@ public class BossAndPolishV0737Tests
     [Fact]
     public void GroundSmartSpreadShot_FiresUpwardFanOnGround_AndSymmetricFanInAirAndZeroG()
     {
-        // All 6 themes must have a loaded 14x14 SpreadShotBadge
+        // All 6 themes must have a loaded SpreadShotBadge (16x16 sci-fi pod in Space Shmup, 14x14 elsewhere)
         foreach (var theme in ThemeRegistry.AllThemes)
         {
             Assert.NotNull(theme.Assets.SpreadShotBadge);
-            Assert.Equal(14, theme.Assets.SpreadShotBadge!.Width);
-            Assert.Equal(14, theme.Assets.SpreadShotBadge.Height);
+            int expectedSize = theme.IsArcadeShmup ? 16 : 14;
+            Assert.Equal(expectedSize, theme.Assets.SpreadShotBadge!.Width);
+            Assert.Equal(expectedSize, theme.Assets.SpreadShotBadge.Height);
         }
 
         // 1. Grounded in gravity theme (Duke): 0°, -22° (up), -45° (high up) — ZERO shots wasted into floor!

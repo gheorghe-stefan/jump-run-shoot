@@ -5,8 +5,8 @@ namespace JumpRunShoot;
 /// </summary>
 public static class GameVersion
 {
-    public const string Version = "1.1.0";
-    public const string BuildTag = "Space Invaders Major Stryker Horizontal Arcade Shmup: 4-way flight, meteors, 5 enemy ship types, 4-tier composable weapons & stage boss";
+    public const string Version = "2.0.0";
+    public const string BuildTag = "Space Invaders 2.0 Major Stryker Revamp: multi-size pure flying enemy fleet, 3 rugged meteor sizes, deep-space parallax & Mothership Flagship";
 
     public static string DisplayVersion => $"v{Version}";
     public static string FullDisplay => $"v{Version}";

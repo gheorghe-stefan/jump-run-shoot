@@ -47,8 +47,8 @@ public sealed class MonsterEntity
         get
         {
             const float ts = PhysicsConstants.TileSize;
-            float cellW = Type == MonsterType.MechaHound ? ts * 2.0f : ts;
-            float cellH = Type == MonsterType.HeavyGuard ? ts * 2.0f : ts;
+            float cellW = MathF.Max(Width, Type == MonsterType.MechaHound ? ts * 2.0f : ts);
+            float cellH = MathF.Max(Height, Type == MonsterType.HeavyGuard ? ts * 2.0f : ts);
             float boxX = Position.X + (Width - cellW) * 0.5f;
             float boxY = Type switch
             {

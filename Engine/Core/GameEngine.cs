@@ -2724,7 +2724,7 @@ public sealed partial class GameEngine
                 {
                     int mx = Camera.WorldToScreenX(Meteors[i].Position.X);
                     int my = Camera.WorldToScreenY(Meteors[i].Position.Y);
-                    GameRenderer.DrawMeteor(FrameBuffer, in Meteors[i], mx, my);
+                    GameRenderer.DrawMeteor(FrameBuffer, CurrentTheme.Assets, in Meteors[i], mx, my);
                 }
             }
         }

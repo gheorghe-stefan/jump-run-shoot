@@ -433,6 +433,16 @@ public sealed partial class GameEngine
         {
             if (Monsters[i].IsActive) continue;
             Monsters[i].Spawn(i, type, pos, platformY: 0f);
+            // Match exact multi-size Space Shmup alien vessel dimensions (no tile-grid constraint!)
+            (Monsters[i].Width, Monsters[i].Height) = type switch
+            {
+                MonsterType.PatrolDroid => (20.0f, 14.0f),   // Agile Scout Fighter
+                MonsterType.HoverDrone => (24.0f, 16.0f),    // Plasma UFO Saucer
+                MonsterType.CeilingTurret => (24.0f, 24.0f), // Orbital Defense Ring Satellite
+                MonsterType.MechaHound => (32.0f, 22.0f),    // Swept-Wing Fast Interceptor
+                MonsterType.HeavyGuard => (42.0f, 30.0f),    // Massive Armored Dreadnought Cruiser
+                _ => (20.0f, 14.0f)
+            };
             // Store initial lane Y in PlatformY so sine-wave / lane-tracking AI stays centered cleanly
             Monsters[i].PlatformY = pos.Y;
             Monsters[i].Facing = Direction.Left;
@@ -463,8 +473,9 @@ public sealed partial class GameEngine
 
         for (int k = 0; k < count; k++)
         {
-            bool isLarge = _spaceRng.NextBool(0.35f);
-            float h = isLarge ? 28.0f : 16.0f;
+            float sizeRoll = _spaceRng.NextFloat();
+            MeteorSize size = sizeRoll < 0.42f ? MeteorSize.Small : (sizeRoll < 0.78f ? MeteorSize.Medium : MeteorSize.Large);
+            float h = size == MeteorSize.Large ? 34.0f : (size == MeteorSize.Medium ? 24.0f : 16.0f);
             float y = 8.0f + _spaceRng.NextFloat() * (174.0f - h);
             if (y + h > safeLaneY && y < safeLaneY + 56.0f)
             {
@@ -473,25 +484,31 @@ public sealed partial class GameEngine
                     ? Math.Clamp(safeLaneY - h - 8.0f, 6.0f, 174.0f - h)
                     : Math.Clamp(safeLaneY + 58.0f, 6.0f, 174.0f - h);
             }
-            bool dropsPowerup = isLarge || _spaceRng.NextBool(0.28f);
-            SpawnSpaceMeteor(new Vector2f(Camera.X + 324.0f + k * 28.0f, y), isLarge, dropsPowerup);
+            bool dropsPowerup = size == MeteorSize.Large || (size == MeteorSize.Medium && _spaceRng.NextBool(0.45f)) || _spaceRng.NextBool(0.25f);
+            SpawnSpaceMeteor(new Vector2f(Camera.X + 324.0f + k * 34.0f, y), size, dropsPowerup);
         }
     }
 
-    public void SpawnSpaceMeteor(Vector2f pos, bool isLarge, bool dropsPowerup)
+    public void SpawnSpaceMeteor(Vector2f pos, MeteorSize size, bool dropsPowerup)
     {
         for (int i = 0; i < Meteors.Length; i++)
         {
             if (Meteors[i].IsActive) continue;
-            // Relative to scrolling camera (+56 px/s): negative screen speed of -48..-86 px/s
-            float screenVx = isLarge
-                ? -(44.0f + _spaceRng.NextFloat() * 20.0f)
-                : -(58.0f + _spaceRng.NextFloat() * 32.0f);
-            float vy = (_spaceRng.NextFloat() - 0.5f) * 20.0f;
-            Meteors[i].Spawn(pos, new Vector2f(SpaceScrollSpeed + screenVx, vy), isLarge, CurrentStage, dropsPowerup);
+            // Relative to scrolling camera (+56 px/s): large asteroids lumber steadily, small rocks zip faster
+            float screenVx = size switch
+            {
+                MeteorSize.Large => -(38.0f + _spaceRng.NextFloat() * 16.0f),
+                MeteorSize.Medium => -(50.0f + _spaceRng.NextFloat() * 22.0f),
+                _ => -(62.0f + _spaceRng.NextFloat() * 30.0f)
+            };
+            float vy = (_spaceRng.NextFloat() - 0.5f) * 18.0f;
+            Meteors[i].Spawn(pos, new Vector2f(SpaceScrollSpeed + screenVx, vy), size, CurrentStage, dropsPowerup);
             break;
         }
     }
+
+    public void SpawnSpaceMeteor(Vector2f pos, bool isLarge, bool dropsPowerup) =>
+        SpawnSpaceMeteor(pos, isLarge ? MeteorSize.Large : MeteorSize.Small, dropsPowerup);
 
     private void SpawnSpacePowerup(Vector2f pos, bool preferWeaponUpgrade)
     {
@@ -777,7 +794,12 @@ public sealed partial class GameEngine
     {
         var meteor = Meteors[index];
         Meteors[index].IsActive = false;
-        Player.Score += meteor.IsLarge ? 400 : 150;
+        Player.Score += meteor.Size switch
+        {
+            MeteorSize.Large => 450,
+            MeteorSize.Medium => 250,
+            _ => 150
+        };
         TriggerAudio(AudioEvent.CrateBreak);
         SpawnDeathEffect(
             meteor.IsLarge ? MonsterType.HeavyGuard : MonsterType.PatrolDroid,

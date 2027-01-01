@@ -194,18 +194,18 @@ public class V0742PolishAndSkyObstaclesTests
         Assert.Equal(24, forest.Assets.PlayerShoot!.Width);
         Assert.Equal(24, forest.Assets.PlayerShoot.Height);
 
-        // Zero-gravity players stay compact (1-cell-tall swimmer/starfighter silhouette inside 24x24)
-        foreach (int idx in new[] { 2, 3 })
+        // Underwater zero-gravity swimmer stays compact (1-cell-tall inside 24x24 for 1-cell tunnels);
+        // Space Shmup starfighter uses its dedicated multi-size 30x22 sprite in open deep space
+        var underwaterIdle = ThemeRegistry.AllThemes[2].Assets.PlayerIdle;
+        Assert.Equal(24, underwaterIdle.Width);
+        Assert.Equal(24, underwaterIdle.Height);
+        for (int x = 0; x < 24; x++)
         {
-            var idle = ThemeRegistry.AllThemes[idx].Assets.PlayerIdle;
-            Assert.Equal(24, idle.Width);
-            Assert.Equal(24, idle.Height);
-            // Top 2 rows should be transparent so 1-cell tunnels look crisp
-            for (int x = 0; x < 24; x++)
-            {
-                Assert.Equal(EgaSprite.Transparent, idle.Pixels[0 * 24 + x]);
-            }
+            Assert.Equal(EgaSprite.Transparent, underwaterIdle.Pixels[0 * 24 + x]);
         }
+        var spaceIdle = ThemeRegistry.AllThemes[3].Assets.PlayerIdle;
+        Assert.Equal(30, spaceIdle.Width);
+        Assert.Equal(22, spaceIdle.Height);
 
         // Nature Garden themed leaf/petal death FX renders visibly
         var nature = new NatureGardenTheme();

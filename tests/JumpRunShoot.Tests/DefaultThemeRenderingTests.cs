@@ -412,10 +412,11 @@ public class DefaultThemeRenderingTests
             Assert.Equal(16, assets.LadderTile.Width);
             Assert.Equal(16, assets.CrateTile.Width);
 
-            // Standard 24x24 player action sprites (32x24 for 2-cell-long Caterpillar in Nature Garden)
-            int expectedPlayerW = assets.LowProfileGroundPlayer ? 32 : 24;
+            // Standard 24x24 player action sprites (32x24 for Nature Caterpillar; 30x22 for Space Shmup Starfighter)
+            int expectedPlayerW = assets.LowProfileGroundPlayer ? 32 : (theme.IsArcadeShmup ? 30 : 24);
+            int expectedPlayerH = theme.IsArcadeShmup ? 22 : 24;
             Assert.Equal(expectedPlayerW, assets.PlayerIdle.Width);
-            Assert.Equal(24, assets.PlayerIdle.Height);
+            Assert.Equal(expectedPlayerH, assets.PlayerIdle.Height);
             Assert.Equal(4, assets.PlayerWalk.Length);
             Assert.Equal(2, assets.PlayerClimb.Length);
 
@@ -426,10 +427,11 @@ public class DefaultThemeRenderingTests
             Assert.True(assets.MechaHound.Length >= 2);
             Assert.True(assets.HeavyGuard.Length >= 2);
 
-            // Standard 2-frame glowing pickups (14x14)
+            // Standard 2-frame glowing pickups (14x14; 16x16 sci-fi pods in Space Shmup)
+            int expectedPickupSize = theme.IsArcadeShmup ? 16 : 14;
             Assert.Equal(2, assets.BlueGem.Length);
-            Assert.Equal(14, assets.BlueGem[0].Width);
-            Assert.Equal(14, assets.BlueGem[0].Height);
+            Assert.Equal(expectedPickupSize, assets.BlueGem[0].Width);
+            Assert.Equal(expectedPickupSize, assets.BlueGem[0].Height);
         }
     }
 
@@ -494,7 +496,7 @@ public class DefaultThemeRenderingTests
             ("duke", 59),
             ("forest", 59),
             ("underwater", 54),
-            ("space", 54),
+            ("space", 60),
             ("polar", 63),
             ("nature", 59),
         };

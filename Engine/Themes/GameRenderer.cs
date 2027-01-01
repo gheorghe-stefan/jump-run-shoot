@@ -121,12 +121,17 @@ public static class GameRenderer
             b.SetPixel(9, 5, EgaColorIndex.BrightWhite);
         });
 
-    public static void DrawMeteor(FrameBuffer fb, in MeteorObstacle meteor, int screenX, int screenY)
+    public static void DrawMeteor(FrameBuffer fb, ThemeAssetPack assets, in MeteorObstacle meteor, int screenX, int screenY)
     {
-        if (screenX < -32 || screenX > 320 || screenY < -32 || screenY > 200) return;
-        EgaSprite[] frames = meteor.IsLarge ? LargeMeteorSprites : SmallMeteorSprites;
-        int frameIdx = Math.Abs((int)(meteor.AnimTimer * (meteor.IsLarge ? 3.0f : 5.0f))) % frames.Length;
-        bool flipX = ((int)(meteor.AnimTimer * (meteor.IsLarge ? 1.5f : 2.5f)) % 2) == 1;
+        if (screenX < -44 || screenX > 324 || screenY < -44 || screenY > 204) return;
+        EgaSprite[] frames = meteor.Size switch
+        {
+            MeteorSize.Large => assets.MeteorLarge ?? LargeMeteorSprites,
+            MeteorSize.Medium => assets.MeteorMedium ?? LargeMeteorSprites,
+            _ => assets.MeteorSmall ?? SmallMeteorSprites
+        };
+        int frameIdx = Math.Abs((int)(meteor.AnimTimer * (meteor.Size == MeteorSize.Large ? 2.5f : 4.0f))) % frames.Length;
+        bool flipX = ((int)(meteor.AnimTimer * (meteor.Size == MeteorSize.Large ? 1.2f : 2.0f)) % 2) == 1;
         fb.DrawSprite(frames[frameIdx], screenX, screenY, flipX, hitFlash: meteor.HitFlashTimer > 0f);
     }
 
@@ -513,10 +518,12 @@ public static class GameRenderer
 
     public static void DrawMonster(FrameBuffer fb, ThemeAssetPack assets, MonsterEntity monster, int screenX, int screenY)
     {
-        if (screenX < -32 || screenX > 320 || screenY < -32 || screenY > 200) return;
+        if (screenX < -48 || screenX > 324 || screenY < -48 || screenY > 204) return;
 
         bool hitFlash = monster.HitFlashTimer > 0;
-        bool flipX = monster.Facing == Direction.Left;
+        bool flipX = assets.MonstersFaceLeftNatively
+            ? (monster.Facing == Direction.Right)
+            : (monster.Facing == Direction.Left);
 
         EgaSprite[] frames = monster.Type switch
         {

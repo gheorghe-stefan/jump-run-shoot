@@ -192,12 +192,12 @@ public class SpaceShmupModeTests
         engine.Render();
 
         // Defeating the Stage Boss advances to Stage 2 and persists stage checkpoint!
-        engine.ActiveBoss.TakeDamage(engine.ActiveBoss.Health);
-        // Trigger OnBossDefeated via a final killing player projectile hit
-        engine.ActiveBoss.SpawnInSpaceShmup(1, engine.Camera.X, 120f, 120f);
+        for (int i = 0; i < engine.Projectiles.Length; i++) engine.Projectiles[i].IsActive = false;
+        engine.ActiveBoss.SpawnInSpaceShmup(1, engine.Camera.X, 148f, 78f);
+        engine.ActiveBoss.Position = new Vector2f(engine.Camera.X + 160f, 52f);
         engine.ActiveBoss.Health = 1;
         engine.SpawnProjectile(
-            new Vector2f(engine.ActiveBoss.Position.X + 4f, engine.ActiveBoss.Position.Y + 40f),
+            new Vector2f(engine.ActiveBoss.Position.X + 8f, engine.ActiveBoss.Position.Y + 36f),
             new Vector2f(280f, 0f),
             damage: 2,
             fromPlayer: true);
@@ -207,5 +207,38 @@ public class SpaceShmupModeTests
         Assert.Equal(2, engine.CurrentStage);
         Assert.True(engine.StageClearTransitionTimer > 0f);
         Assert.Equal(2, engine.GetThemeCheckpoint(3).Stage);
+    }
+
+    [Fact]
+    public void SpaceShmup_RevampedMultiSizeAssets_LoadedCleanlyFromDisk()
+    {
+        var assets = JumpRunShoot.Engine.Themes.SpaceInvadersTheme.StaticAssets;
+        Assert.True(assets.MonstersFaceLeftNatively);
+
+        // Multi-size pure flying enemy ships (escalating dimensions)
+        Assert.Equal(20, assets.PatrolDroid[0].Width);
+        Assert.Equal(14, assets.PatrolDroid[0].Height);
+        Assert.Equal(24, assets.HoverDrone[0].Width);
+        Assert.Equal(16, assets.HoverDrone[0].Height);
+        Assert.Equal(24, assets.CeilingTurret[0].Width);
+        Assert.Equal(24, assets.CeilingTurret[0].Height);
+        Assert.Equal(32, assets.MechaHound[0].Width);
+        Assert.Equal(22, assets.MechaHound[0].Height);
+        Assert.Equal(42, assets.HeavyGuard[0].Width);
+        Assert.Equal(30, assets.HeavyGuard[0].Height);
+
+        // 3 multi-size rugged asteroid/meteor pairs
+        Assert.NotNull(assets.MeteorSmall);
+        Assert.NotNull(assets.MeteorMedium);
+        Assert.NotNull(assets.MeteorLarge);
+        Assert.Equal(16, assets.MeteorSmall![0].Width);
+        Assert.Equal(26, assets.MeteorMedium![0].Width);
+        Assert.Equal(36, assets.MeteorLarge![0].Width);
+
+        // Giant Mothership Flagship Boss (148x78)
+        Assert.NotNull(assets.BossSprites);
+        Assert.Equal(4, assets.BossSprites!.Length);
+        Assert.Equal(148, assets.BossSprites[0].Width);
+        Assert.Equal(78, assets.BossSprites[0].Height);
     }
 }

@@ -154,6 +154,7 @@ public static class EgaPngCodec
             FullHealthFlightMetamorphosis = fullHealthFlightMetamorphosis,
             HeavyGuardMeleeOnly = heavyGuardMeleeOnly,
             LowProfileGroundPlayer = lowProfileGroundPlayer,
+            MonstersFaceLeftNatively = themeId == "space",
 
             // 1. 3-Layer Parallax Background Images
             BackgroundFar  = Load("bg_far.png"),
@@ -200,7 +201,7 @@ public static class EgaPngCodec
             HoverDrone    = LoadMonsterFrames(2),
             CeilingTurret = LoadMonsterFrames(3),
             MechaHound    = LoadMonsterFrames(4),
-            HeavyGuard    = LoadMonsterFrames(5, offsetX: -4),
+            HeavyGuard    = LoadMonsterFrames(5, offsetX: themeId == "space" ? 0 : -4),
 
             // 5. Projectiles
             PlayerProjectile  = Load("proj_player.png"),
@@ -252,8 +253,11 @@ public static class EgaPngCodec
             ItemMagnetBadge = LoadNullableOptional("badge_magnet.png", () => null),
             SpreadShotBadge = LoadOptional("badge_spread.png", () => DefaultTheme.BakeBadge("3", EgaColorIndex.Yellow, EgaColorIndex.BrightRed)),
 
-            // 7. Stage Boss Sprites (all 6 themes: duke Robot, forest Dragon, underwater Whale, space Dreadnought, polar Bear, nature Caterpillar)
+            // 7. Stage Boss Sprites (all 6 themes) & optional Space Shmup Multi-Size Meteors
             BossSprites = LoadOptionalBossFrames(),
+            MeteorSmall = LoadOptionalFrameSequence("meteor_small", 2, offsetX: 0, offsetY: 0),
+            MeteorMedium = LoadOptionalFrameSequence("meteor_med", 2, offsetX: 0, offsetY: 0),
+            MeteorLarge = LoadOptionalFrameSequence("meteor_large", 2, offsetX: 0, offsetY: 0),
             BossDisplayName = themeId switch
             {
                 "duke" => "MECHA-TITAN",
@@ -269,7 +273,7 @@ public static class EgaPngCodec
                 "duke" => 10,
                 "forest" => 48,
                 "underwater" => 14,
-                "space" => 15,
+                "space" => 12,
                 "polar" => 56,
                 "nature" => 54,
                 _ => 14
@@ -279,7 +283,7 @@ public static class EgaPngCodec
                 "duke" => 89,
                 "forest" => 72,
                 "underwater" => 76,
-                "space" => 81,
+                "space" => 39,
                 "polar" => 38,
                 "nature" => 71,
                 _ => 76

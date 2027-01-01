@@ -15,6 +15,7 @@ public sealed class ThemeAssetPack
     public bool FullHealthFlightMetamorphosis { get; init; } = false;
     public bool HeavyGuardMeleeOnly { get; init; } = false;
     public bool LowProfileGroundPlayer { get; init; } = false;
+    public bool MonstersFaceLeftNatively { get; init; } = false;
 
     // 1. Standard Horizontally-Repeating Parallax Background Layers (Height: 168px, Y: 16..184)
     public required EgaSprite BackgroundFar { get; init; }         // 0.1x parallax (opaque base backdrop)
@@ -67,8 +68,11 @@ public sealed class ThemeAssetPack
     public EgaSprite? ItemMagnetBadge { get; init; }               // 14x14 (Zero-gravity mode replacement for HighJump)
     public EgaSprite? SpreadShotBadge { get; init; }               // 14x14 (Universal Ground-Smart 3-Way Spread powerup)
 
-    // 7. Stage Boss Sprites (optional; first 4 themes: Duke Robot, Forest Dragon, Underwater Whale, Space Dreadnought)
-    public EgaSprite[]? BossSprites { get; init; }                 // 4 animated frames (~140x156 .. 176x136), facing left
+    // 7. Stage Boss Sprites (optional; all 6 themes) & optional Space Shmup Multi-Size Meteors
+    public EgaSprite[]? BossSprites { get; init; }                 // 4 animated frames, facing left
+    public EgaSprite[]? MeteorSmall { get; init; }                 // Optional 2 frames (16x16)
+    public EgaSprite[]? MeteorMedium { get; init; }                // Optional 2 frames (26x24)
+    public EgaSprite[]? MeteorLarge { get; init; }                 // Optional 2 frames (36x34)
     public string BossDisplayName { get; init; } = string.Empty;
     public int BossMuzzleOffsetX { get; init; } = 14;              // Exact weapon/mouth pixel X on left-facing boss sprite
     public int BossMuzzleOffsetY { get; init; } = 76;              // Exact weapon/mouth pixel Y on left-facing boss sprite
